@@ -19,7 +19,11 @@ function normalize(path: string): string {
   return parts.join("/");
 }
 function resolvePackagePath(request: string, importer: string, files: Map<string,NappFile>): string {
-  const base = normalize(request.startsWith(".") ? importer.split("/").slice(0,-1).concat(request).join("/") : request);
+  // Package files are normalized without the optional leading "app/" folder.
+  // esbuild reports the virtual entry importer as "app/nexos-entry.ts", so
+  // normalize that importer too before resolving relative package imports.
+  const normalizedImporter = importer.replace(/^app\\//, "");
+  const base = normalize(request.startsWith(".") ? normalizedImporter.split("/").slice(0,-1).concat(request).join("/") : request);
   const match = [base,...EXTENSIONS.map(ext=>base+ext),...EXTENSIONS.map(ext=>base+"/index"+ext)].find(path=>files.has(path));
   if (!match) throw new Error(`Modul "${request}" tidak ditemukan di paket NAPP (dari ${importer}).`);
   return match;
