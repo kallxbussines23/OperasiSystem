@@ -16,7 +16,7 @@ Optional fields:
 {
   "developer": "Studio Name",
   "offlineSupport": true,
-  "networkRequired": false
+  "networkAccess": "optional"
 }
 ```
 
