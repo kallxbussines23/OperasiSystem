@@ -53,9 +53,11 @@ export function validateManifest(input: unknown): {
   const developer = value.developer === undefined ? undefined : requiredString("developer", 80);
   const offlineSupport = value.offlineSupport;
   const networkRequired = value.networkRequired;
+  const networkAccess = value.networkAccess;
   if (offlineSupport !== undefined && typeof offlineSupport !== "boolean") issues.push({ code: "manifest.offlineSupport.type", message: "offlineSupport must be a boolean." });
   if (networkRequired !== undefined && typeof networkRequired !== "boolean") issues.push({ code: "manifest.networkRequired.type", message: "networkRequired must be a boolean." });
-  if (offlineSupport === true && networkRequired === true) issues.push({ code: "manifest.network.conflict", message: "offlineSupport and networkRequired cannot both be true." });
+  if (networkAccess !== undefined && !["none", "optional", "required"].includes(String(networkAccess))) issues.push({ code: "manifest.networkAccess.value", message: "networkAccess must be none, optional, or required." });
+  if (offlineSupport === true && (networkRequired === true || networkAccess === "required")) issues.push({ code: "manifest.network.conflict", message: "An offline-ready app cannot require network access for its core features." });
 
   if (id && !ID_PATTERN.test(id)) {
     issues.push({ code: "manifest.id.format", message: "App id must use lowercase reverse-domain-style segments." });
@@ -98,6 +100,7 @@ export function validateManifest(input: unknown): {
       ...(developer ? { developer } : {}),
       ...(offlineSupport === undefined ? {} : { offlineSupport: offlineSupport as boolean }),
       ...(networkRequired === undefined ? {} : { networkRequired: networkRequired as boolean }),
+      ...(networkAccess === undefined ? {} : { networkAccess: networkAccess as "none" | "optional" | "required" }),
       ...(formatVersion === undefined ? {} : { formatVersion: NAPP_FORMAT_VERSION })
     },
     issues
