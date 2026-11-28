@@ -62,7 +62,10 @@ export async function buildRuntimeDocument(app: InstalledNapp): Promise<RuntimeD
     const url = URL.createObjectURL(file.blob);
     assetUrls.push(url);
     const relative = file.path.replace(/^app\//, "");
-    html = html.replace(new RegExp(`(["'])${relative.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\1`, "g"), (_match, quote: string) => quote + url + quote);
+    for (const candidate of [relative, "./" + relative]) {
+      const escaped = candidate.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&");
+      html = html.replace(new RegExp(`(["'])${escaped}\\\\1`, "g"), (_match, quote: string) => quote + url + quote);
+    }
   }
 
   const vendorResponse = await fetch(new URL(import.meta.env.BASE_URL + "napp-vendor.js", window.location.href));
