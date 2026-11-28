@@ -29,6 +29,8 @@ jobs:
       - name: Run tests
         run: npm test
       - name: Build site
+        env:
+          VITE_NAPP_API_URL: ${{ secrets.NAPP_API_URL }}
         run: npm run build
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
