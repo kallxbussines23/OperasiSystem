@@ -49,3 +49,9 @@
   .control-strip .search-box { flex-basis:100%; }
   .control-strip .build-button,.control-strip .install-button { flex:1; padding:0 8px; font-size:9px; }
 }
+
+
+.builder-zip-upload { min-height:190px; margin-bottom:18px; border-color:#743039; background:linear-gradient(105deg,#211719 0%,#151515 70%); }
+.builder-zip-upload .builder-upload-icon { width:48px; height:48px; }
+.builder-manual-heading { display:flex; align-items:center; gap:12px; margin:22px 0 13px; color:var(--muted); font-size:9px; letter-spacing:1px; }
+.builder-manual-heading::after { content:""; height:1px; flex:1; background:var(--line); }
