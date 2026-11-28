@@ -52,14 +52,10 @@ export async function buildRuntimeDocument(app: InstalledNapp): Promise<RuntimeD
     if (fallback) scriptEntries.push(fallback);
   }
   const normalizedFiles = app.files.map((file) => ({ ...file, path: file.path.replace(/^app\//, "") }));
-  const bundle = scriptEntries.length ? await bundleNappSources(normalizedFiles, scriptEntries) : { code: "", css: "", warnings: [] };
-  const cssParts: string[] = [];
-  for (const path of styleEntries) {
-    const file = byPath.get(path) ?? byPath.get("app/" + path);
-    if (!file) throw new Error(`Stylesheet tidak ditemukan: ${path}`);
-    cssParts.push(await file.blob.text());
-  }
-  if (bundle.css) cssParts.push(bundle.css);
+  for (const path of styleEntries) if (!byPath.has(path) && !byPath.has("app/" + path)) throw new Error(`Stylesheet tidak ditemukan: ${path}`);
+  const bundleEntries = [...scriptEntries, ...styleEntries];
+  const bundle = bundleEntries.length ? await bundleNappSources(normalizedFiles, bundleEntries) : { code: "", css: "", warnings: [] };
+  const cssParts = bundle.css ? [bundle.css] : [];
 
   for (const file of app.files) {
     if (file.path === app.manifest.entry || file.path === "manifest.json" || /\.(?:mjs|js|jsx|ts|tsx|css|html)$/i.test(file.path)) continue;
