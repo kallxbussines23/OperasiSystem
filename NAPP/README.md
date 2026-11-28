@@ -4,9 +4,8 @@ This directory stores published NexOS application packages and the public catalo
 
 - `catalog.json` is consumed by the NexOS Global NAPP Store.
 - Packages are stored under `<app-id>/<version>.napp`.
-- The upload API validates the archive, manifest, file paths, file counts, and expanded size before publishing.
-- Package downloads are checksum-verified by the client before installation.
-- Installed packages are stored in local IndexedDB. Offline execution still depends on the app not requiring remote services or network resources.
+- Package downloads are checksum-verified before installation.
+- Installed packages are stored locally in IndexedDB. Offline operation depends on each app's implementation.
 
 ## Developer manifest metadata
 
@@ -20,20 +19,19 @@ Optional fields:
 }
 ```
 
-Set `offlineSupport: true` only when all required app code, styles, fonts, and assets are packaged locally and the app's core features work without a connection. Use `networkAccess: "none"` for fully local apps, `"optional"` for hybrid apps that can work offline but use network features when available, or `"required"` when core features need a remote service. An app cannot declare both `offlineSupport: true` and `networkAccess: "required"`. The runtime allows HTTPS/WSS connections only when the manifest declares optional or required network access.
+Use `networkAccess: "none"` for fully local apps, `"optional"` for hybrid apps that can work offline but use network features when available, or `"required"` when core features need a remote service. An app cannot declare both `offlineSupport: true` and `networkAccess: "required"`.
 
-## Upload API
+## Publish directly to GitHub
 
-The API is `/api/napp/upload` and accepts a raw `.napp` request body with the `X-NAPP-Upload-Key` header. For the current Vercel serverless setup, the request upload limit is 4 MB. Larger packages need a separate object-storage upload flow before being committed to GitHub.
+Global NAPP uses GitHub's Contents REST API directly from the developer's browser. No Vercel, external upload server, or GitHub Actions secret is required.
 
-Never put the GitHub token in frontend code. Configure these server-side environment variables in the Vercel project:
+1. Create a GitHub fine-grained personal access token.
+2. Restrict repository access to `kallxbussines23/OperasiSystem` only.
+3. Grant **Contents: Read and write**. No Actions permission is required.
+4. Open NexOS → Global NAPP → Developer Publish.
+5. Select the `.napp` package and paste the token into the password field.
+6. Publish. The package and updated catalog are committed to the `main` branch.
 
-- `NAPP_UPLOAD_TOKEN`: fine-grained GitHub token with Contents read/write access to this repository.
-- `NAPP_UPLOAD_KEY`: separate shared key given only to trusted test developers; this is not the GitHub token.
-- `NAPP_REPOSITORY`: `kallxbussines23/OperasiSystem`.
-- `NAPP_BRANCH`: `main`.
-- `NAPP_ALLOWED_ORIGIN`: `https://kallxbussines23.github.io`.
+The token is held only in page memory and is cleared after a successful publish or when the store component is closed. Never paste a token into a public issue, chat, or source file. Prefer a short-lived token and revoke it after testing. GitHub token access is powerful: only give trusted developers publishing access.
 
-Set the public API URL as the GitHub Actions repository secret `NAPP_API_URL`; the Pages build injects it as `VITE_NAPP_API_URL`.
-
-GitHub Actions secrets are not automatically available to a deployed Vercel Function. The runtime token must be configured in Vercel's Environment Variables (or deployed there through a secured CI pipeline).
+GitHub Contents API has per-file size limits; the browser publisher currently caps NAPP archives at 50 MB. Publishing the package and catalog uses two commits, so if the catalog update fails after the package commit, retry publishing the same version to finish updating the catalog.
