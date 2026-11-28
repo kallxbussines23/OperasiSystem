@@ -83,7 +83,9 @@ window.NexOS=Object.freeze({app:Object.freeze({id:appId,permissions:allowed}),st
 })();
 </script><script>${bundle.code.replace(/<\/script/gi, "<\\/script")}</script>`;
   const styles = cssParts.length ? `<style>${cssParts.join("\n").replace(/<\/style/gi, "<\\/style")}</style>` : "";
-  const csp = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' blob:; style-src \'unsafe-inline\' data: blob:; img-src data: blob:; media-src data: blob:; font-src data: blob:; connect-src \'none\'; form-action \'none\'; object-src \'none\'; base-uri \'none\'; frame-src \'none\'">';
+  const allowsNetwork = app.manifest.networkAccess === "optional" || app.manifest.networkAccess === "required" || app.manifest.networkRequired === true;
+  const connectSources = allowsNetwork ? "https: wss:" : "'none'";
+  const csp = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' blob:; style-src \'unsafe-inline\' data: blob:; img-src data: blob:; media-src data: blob:; font-src data: blob:; connect-src ' + connectSources + '; form-action \'none\'; object-src \'none\'; base-uri \'none\'; frame-src \'none\'">';
   html = addToHead(html.replace(/<base\b[^>]*>/gi, ""), csp + styles);
   html = /<\/body\s*>/i.test(html) ? html.replace(/<\/body\s*>/i, bootstrap + "</body>") : html + bootstrap;
   return { html, assetUrls };
