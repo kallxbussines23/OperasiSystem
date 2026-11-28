@@ -50,6 +50,12 @@ export function validateManifest(input: unknown): {
   const entry = requiredString("entry", 240);
   const description = value.description === undefined ? undefined : requiredString("description", 280);
   const icon = value.icon === undefined ? undefined : requiredString("icon", 240);
+  const developer = value.developer === undefined ? undefined : requiredString("developer", 80);
+  const offlineSupport = value.offlineSupport;
+  const networkRequired = value.networkRequired;
+  if (offlineSupport !== undefined && typeof offlineSupport !== "boolean") issues.push({ code: "manifest.offlineSupport.type", message: "offlineSupport must be a boolean." });
+  if (networkRequired !== undefined && typeof networkRequired !== "boolean") issues.push({ code: "manifest.networkRequired.type", message: "networkRequired must be a boolean." });
+  if (offlineSupport === true && networkRequired === true) issues.push({ code: "manifest.network.conflict", message: "offlineSupport and networkRequired cannot both be true." });
 
   if (id && !ID_PATTERN.test(id)) {
     issues.push({ code: "manifest.id.format", message: "App id must use lowercase reverse-domain-style segments." });
@@ -89,6 +95,9 @@ export function validateManifest(input: unknown): {
       id, name, version, entry, permissions,
       ...(description ? { description } : {}),
       ...(icon ? { icon } : {}),
+      ...(developer ? { developer } : {}),
+      ...(offlineSupport === undefined ? {} : { offlineSupport: offlineSupport as boolean }),
+      ...(networkRequired === undefined ? {} : { networkRequired: networkRequired as boolean }),
       ...(formatVersion === undefined ? {} : { formatVersion: NAPP_FORMAT_VERSION })
     },
     issues
