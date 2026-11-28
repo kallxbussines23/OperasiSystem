@@ -2,14 +2,8 @@ import { initialize, transform } from "esbuild-wasm";
 import wasmURL from "esbuild-wasm/esbuild.wasm?url";
 
 let initialization: Promise<void> | undefined;
-
 export type NappSourceKind = "js" | "jsx" | "ts" | "tsx";
-
-export interface CompiledNappSource {
-  code: string;
-  warnings: string[];
-  loader: NappSourceKind;
-}
+export interface CompiledNappSource { code: string; warnings: string[]; loader: NappSourceKind; }
 
 function loaderForPath(path: string): NappSourceKind {
   const extension = path.split(".").pop()?.toLowerCase();
@@ -28,25 +22,17 @@ export async function initializeNappCompiler(): Promise<void> {
   await initialization;
 }
 
-export async function compileNappSource(
-  path: string,
-  source: string
-): Promise<CompiledNappSource> {
+export async function compileNappSource(path: string, source: string): Promise<CompiledNappSource> {
   const loader = loaderForPath(path);
+  if (/^\s*(?:import\s|export\s)/m.test(source)) {
+    throw new Error(`${path}: import/export module belum didukung. Gunakan satu scope NAPP tanpa dependency eksternal.`);
+  }
   await initializeNappCompiler();
-
   const result = await transform(source, {
-    loader,
-    target: "es2022",
-    format: "esm",
-    jsx: "automatic",
-    sourcemap: "inline",
-    legalComments: "none"
+    loader, target: "es2022", format: "iife",
+    jsx: "transform", jsxFactory: "NexOS.createElement",
+    jsxFragment: "NexOS.Fragment",
+    sourcemap: "inline", legalComments: "none"
   });
-
-  return {
-    code: result.code,
-    warnings: result.warnings.map((warning) => warning.text),
-    loader
-  };
+  return { code: result.code, warnings: result.warnings.map((warning) => warning.text), loader };
 }
