@@ -9,7 +9,7 @@ export interface BuildOutput { blob: Blob; fileName: string; warnings: string[];
 function safeRelativePath(path: string): string {
   const normalized = path.replace(/\\/g, "/").replace(/^\/+/, "");
   const segments = normalized.split("/");
-  if (!normalized || segments.some((part) => !part || part === "." || part === "..")) throw new Error(`Path file tidak aman: ${path}`);
+  if (!normalized || segments.some((part) => !part || part === "." || part === "..")) throw new Error("Path file tidak aman: " + path);
   return normalized;
 }
 function localPath(source: string): string {
@@ -23,7 +23,7 @@ function localPath(source: string): string {
   return parts.join("/");
 }
 function attr(source: string, name: string): string | undefined {
-  const match = source.match(new RegExp(`\\\\b${name}\\\\s*=\\\\s*(?:"([^"]*)"|'([^']*)'|([^\\\\s>]+))`, "i"));
+  const match = source.match(new RegExp("\\b" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i"));
   return match?.[1] ?? match?.[2] ?? match?.[3];
 }
 
@@ -39,22 +39,22 @@ export async function buildNappPackage(input: BuildInput): Promise<BuildOutput> 
     const withoutRoot = relative.includes("/") ? relative.slice(relative.indexOf("/") + 1) : relative;
     if (withoutRoot.toLowerCase() === "manifest.json") continue;
     const path = withoutRoot.replace(/^app\//, "");
-    if (sourceMap.has(path)) throw new Error(`File duplikat: ${path}`);
+    if (sourceMap.has(path)) throw new Error("File duplikat: " + path);
     sourceMap.set(path, file);
   }
   const htmlPath = manifest.entry.replace(/^app\//, "");
   const htmlFile = sourceMap.get(htmlPath) ?? sourceMap.get("app.html");
-  if (!htmlFile) throw new Error("Folder source harus berisi app.html (entry HTML NAPP).");
+  if (!htmlFile) throw new Error("Source harus menyertakan app.html sesuai entry manifest.");
   const htmlOriginal = await htmlFile.text();
   const scripts: string[] = [];
   const styles: string[] = [];
-  let html = htmlOriginal.replace(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script\\s*>/gi, (_full, attrs: string, inline: string) => {
+  let html = htmlOriginal.replace(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi, (_full, attrs: string, inline: string) => {
     const src = attr(attrs, "src");
     if (src) scripts.push(localPath(src));
     else if (inline.trim()) throw new Error("Pindahkan JavaScript inline ke file .js/.ts/.jsx/.tsx sebelum build.");
     return "";
   });
-  html = html.replace(/<link\\b([^>]*rel=["']?stylesheet["']?[^>]*)>/gi, (_full, attrs: string) => {
+  html = html.replace(/<link\b([^>]*rel=["']?stylesheet["']?[^>]*)>/gi, (_full, attrs: string) => {
     const href = attr(attrs, "href");
     if (href) styles.push(localPath(href));
     return "";
@@ -65,14 +65,14 @@ export async function buildNappPackage(input: BuildInput): Promise<BuildOutput> 
     if (fallback) scripts.push(fallback);
   }
   if (!scripts.length) throw new Error("Tidak ada logic file. Tambahkan script src di app.html atau file main.tsx / logic.ts.");
-  for (const path of [...scripts, ...styles]) if (!sourceMap.has(path)) throw new Error(`File dependency tidak ditemukan: app/${path}`);
-  const nappFiles: NappFile[] = [...sourceMap.entries()].map(([path, file]) => ({ path: `app/${path}`, blob: file, size: file.size }));
+  for (const path of [...scripts, ...styles]) if (!sourceMap.has(path)) throw new Error("File dependency tidak ditemukan: app/" + path);
+  const nappFiles: NappFile[] = [...sourceMap.entries()].map(([path, file]) => ({ path: "app/" + path, blob: file, size: file.size }));
   const compiled = await bundleNappSources(nappFiles, [...new Set([...scripts, ...styles])]);
   const cssLink = compiled.css ? '<link rel="stylesheet" href="./nexos-build.css">' : "";
   const scriptTag = '<script src="./nexos-build.js"></script>';
-  if (/<\\/head\\s*>/i.test(html)) html = html.replace(/<\\/head\\s*>/i, cssLink + "</head>");
+  if (/<\/head\s*>/i.test(html)) html = html.replace(/<\/head\s*>/i, cssLink + "</head>");
   else html = cssLink + html;
-  if (/<\\/body\\s*>/i.test(html)) html = html.replace(/<\\/body\\s*>/i, scriptTag + "</body>");
+  if (/<\/body\s*>/i.test(html)) html = html.replace(/<\/body\s*>/i, scriptTag + "</body>");
   else html += scriptTag;
 
   const zip = new JSZip();
@@ -82,15 +82,15 @@ export async function buildNappPackage(input: BuildInput): Promise<BuildOutput> 
   if (compiled.css) zip.file("app/nexos-build.css", compiled.css);
   if (manifest.icon) {
     const icon = input.sourceFiles.find((file) => (file.webkitRelativePath || file.name).endsWith(manifest.icon!));
-    if (!icon) throw new Error(`Icon manifest tidak ditemukan: ${manifest.icon}`);
+    if (!icon) throw new Error("Icon manifest tidak ditemukan: " + manifest.icon);
     zip.file(manifest.icon, icon);
   }
   for (const [path, file] of sourceMap) {
-    if (path === htmlPath || path === "app.html" || /\\.(?:mjs|js|jsx|ts|tsx|css)$/i.test(path)) continue;
+    if (path === htmlPath || path === "app.html" || /\.(?:mjs|js|jsx|ts|tsx|css)$/i.test(path)) continue;
     if (manifest.icon && path === manifest.icon) continue;
-    zip.file(`app/${path}`, file);
+    zip.file("app/" + path, file);
   }
   const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } });
   if (blob.size > 50 * 1024 * 1024) throw new Error("Hasil build melebihi batas paket 50 MB.");
-  return { blob, fileName: `${manifest.id}-${manifest.version}.napp`, warnings: compiled.warnings };
+  return { blob, fileName: manifest.id + "-" + manifest.version + ".napp", warnings: compiled.warnings };
 }
