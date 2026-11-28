@@ -11,7 +11,7 @@ export async function initializeNappCompiler(): Promise<void> {
 const EXTENSIONS = [".tsx",".ts",".jsx",".js",".mjs",".css"];
 function normalize(path: string): string {
   const parts: string[] = [];
-  for (const part of path.replace(/\\\\/g,"/").split("/")) {
+  for (const part of path.replace(/\\/g,"/").split("/")) {
     if (!part || part === ".") continue;
     if (part === "..") { if (!parts.length) throw new Error("Import keluar dari folder app tidak diizinkan."); parts.pop(); }
     else parts.push(part);
@@ -21,7 +21,7 @@ function normalize(path: string): string {
 function resolvePackagePath(request: string, importer: string, files: Map<string,NappFile>): string {
   // Package keys omit the optional app/ prefix. esbuild may report the
   // virtual entry importer as either app/... or /app/..., so strip both.
-  const normalizedImporter = importer.replace(/^\\/?app\\//, "");
+  const normalizedImporter = importer.replace(/^\/?app\//, "");
   const base = normalize(request.startsWith(".") ? normalizedImporter.split("/").slice(0,-1).concat(request).join("/") : request);
   const match = [base,...EXTENSIONS.map(ext=>base+ext),...EXTENSIONS.map(ext=>base+"/index"+ext)].find(path=>files.has(path));
   if (!match) throw new Error(`Modul "${request}" tidak ditemukan di paket NAPP (dari ${importer}).`);
