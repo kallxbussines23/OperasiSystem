@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, AppWindow, FileArchive, Info, Play, Plus, Search, Settings2, Trash2, X, Hammer } from "lucide-react";
+import { ArrowLeft, AppWindow, FileArchive, Info, Play, Plus, Search, Settings2, Trash2, X, Hammer, Globe2 } from "lucide-react";
 import { installNapp } from "./napp/installer";
 import { buildRuntimeDocument } from "./napp/runtime";
 import { appStore } from "./storage/appStore";
 import NappBuilder from "./NappBuilder";
+import GlobalNappStore from "./GlobalNappStore";
 import type { InstalledNapp } from "./napp/types";
 import "./styles.css";
 
@@ -18,6 +19,7 @@ export default function App() {
   const [activeHtml, setActiveHtml] = useState("");
   const [showManager, setShowManager] = useState(false);
   const [showBuilder, setShowBuilder] = useState(false);
+  const [showStore, setShowStore] = useState(false);
   const [iconUrls, setIconUrls] = useState<Record<string, string>>({});
   const runtimeUrls = useRef<string[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -115,6 +117,8 @@ export default function App() {
           </div>
           <iframe className="app-frame" title={activeApp.name} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={activeHtml} />
         </section>
+      ) : showStore ? (
+        <GlobalNappStore onBack={() => { setShowStore(false); setNotice(null); }} onNotice={(kind, message) => setNotice({ kind, message })} onInstalled={() => void refreshApps()} />
       ) : showBuilder ? (
         <NappBuilder onBack={() => { setShowBuilder(false); setNotice(null); }} onNotice={(kind, message) => setNotice({ kind, message })} />
       ) : (
@@ -122,6 +126,7 @@ export default function App() {
           <div className="hero-line"><div><p className="eyebrow"><span className="eyebrow-mark">✳</span> BROWSER OPERATING ENVIRONMENT</p><h1>YOUR SPACE.<br /><em>YOUR APPS.</em></h1></div><div className="hero-index"><strong>01</strong><span>HOME<br />SCREEN</span></div></div>
           <div className="control-strip">
             <div className="search-box"><Search size={17} /><input aria-label="Cari aplikasi" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="SEARCH INSTALLED APPS" /></div>
+            <button className="build-button" onClick={() => { setShowStore(true); setNotice(null); }}><Globe2 size={16} /><span>GLOBAL NAPP</span></button>
             <button className="build-button" onClick={() => { setShowBuilder(true); setNotice(null); }}><Hammer size={17} /><span>NAPP BUILD</span></button>
             <button className="install-button" onClick={() => fileInput.current?.click()} disabled={busy}><Plus size={18} /><span>{busy ? "INSTALLING..." : "INSTALL NAPP"}</span></button>
             <input ref={fileInput} className="file-input" type="file" accept=".napp,application/zip" onChange={(event) => void handleInstall(event.target.files?.[0])} />
@@ -141,10 +146,10 @@ export default function App() {
               </article>
             ))}</div>
           )}
-          <footer className="home-footer"><span>NEXOS / WEB RUNTIME</span><span>NOT ANDROID · NOT AN APK INSTALLER</span><span>BUILD 0.2.0</span></footer>
+          <footer className="home-footer"><span>NEXOS / WEB RUNTIME</span><span>NOT ANDROID · NOT AN APK INSTALLER</span><span>BUILD 0.3.0</span></footer>
         </section>
       )}
-      {showManager && !activeApp && !showBuilder && (
+      {showManager && !activeApp && !showBuilder && !showStore && (
         <aside className="manager-panel" aria-label="App manager">
           <div className="manager-header"><div><span className="section-kicker">SYSTEM TOOL / 01</span><h2>APP <b>MANAGER</b></h2></div><button className="icon-button" onClick={() => setShowManager(false)} aria-label="Tutup pengelola"><X size={19} /></button></div>
           {apps.length === 0 ? <p className="manager-empty">Belum ada aplikasi yang terpasang.</p> : apps.map((app) => (
