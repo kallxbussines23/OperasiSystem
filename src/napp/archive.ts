@@ -51,22 +51,22 @@ export async function inspectNappArchive(
   const seen = new Set<string>();
   let expandedBytes = 0;
   for (const entry of entries) {
-    const path = entry.name;
-    if (!isSafePackagePath(path) || path.startsWith("__MACOSX/")) {
+    const originalPath = (entry as JSZip.JSZipObject & { unsafeOriginalName?: string }).unsafeOriginalName ?? entry.name;
+    if (!isSafePackagePath(originalPath) || !isSafePackagePath(entry.name) || originalPath.startsWith("__MACOSX/")) {
       throw new NappArchiveError("Archive contains an unsafe or unsupported path.", [
-        { code: "archive.path", message: "Unsafe archive entry path.", path }
+        { code: "archive.path", message: "Unsafe archive entry path.", path: originalPath }
       ]);
     }
-    if (seen.has(path)) {
+    if (seen.has(entry.name)) {
       throw new NappArchiveError("Archive contains duplicate file paths.", [
-        { code: "archive.duplicate", message: "Duplicate archive entry.", path }
+        { code: "archive.duplicate", message: "Duplicate archive entry.", path: entry.name }
       ]);
     }
-    seen.add(path);
-    const uncompressedSize = entry._data?.uncompressedSize ?? 0;
+    seen.add(entry.name);
+    const uncompressedSize = (entry as JSZip.JSZipObject & { _data?: { uncompressedSize?: number } })._data?.uncompressedSize ?? 0;
     if (uncompressedSize > config.maxFileBytes) {
       throw new NappArchiveError("A file exceeds the per-file size limit.", [
-        { code: "archive.file-size", message: "File exceeds the size limit.", path }
+        { code: "archive.file-size", message: "File exceeds the size limit.", path: entry.name }
       ]);
     }
     expandedBytes += uncompressedSize;
