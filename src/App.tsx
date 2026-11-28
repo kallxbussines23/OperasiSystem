@@ -1,13 +1,161 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, AppWindow, Download, FileArchive, FolderOpen, Info, Play, Plus, Search, Settings2, Trash2, X } from "lucide-react";
+import { installNapp } from "./napp/installer";
+import { appStore } from "./storage/appStore";
+import type { InstalledNapp } from "./napp/types";
+import "./styles.css";
+
+type Notice = { kind: "success" | "error"; message: string };
+
+function getEntryHtml(app: InstalledNapp): string {
+  const entry = app.files.find((file) => file.path === app.manifest.entry);
+  if (!entry) throw new Error("Entry app tidak ditemukan di paket.");
+  return "";
+}
+
 export default function App() {
+  const [apps, setApps] = useState<InstalledNapp[]>([]);
+  const [query, setQuery] = useState("");
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [activeApp, setActiveApp] = useState<InstalledNapp | null>(null);
+  const [showManager, setShowManager] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  async function refreshApps() {
+    try {
+      setApps(await appStore.list());
+    } catch (error) {
+      setNotice({ kind: "error", message: error instanceof Error ? error.message : "Penyimpanan belum tersedia." });
+    }
+  }
+
+  useEffect(() => { void refreshApps(); }, []);
+
+  const filteredApps = useMemo(() => {
+    const normalized = query.trim().toLowerCase();
+    return apps.filter((app) => !normalized || app.name.toLowerCase().includes(normalized) || app.id.includes(normalized));
+  }, [apps, query]);
+
+  async function handleInstall(file?: File) {
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".napp")) {
+      setNotice({ kind: "error", message: "Pilih file dengan ekstensi .napp." });
+      return;
+    }
+    setBusy(true);
+    setNotice(null);
+    try {
+      const installed = await installNapp(file);
+      await refreshApps();
+      setNotice({ kind: "success", message: `${installed.name} berhasil dipasang.` });
+    } catch (error) {
+      setNotice({ kind: "error", message: error instanceof Error ? error.message : "Paket tidak dapat dipasang." });
+    } finally {
+      setBusy(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  }
+
+  async function handleUninstall(app: InstalledNapp) {
+    if (!window.confirm(`Hapus ${app.name} dari NexOS?`)) return;
+    try {
+      await appStore.uninstall(app.id);
+      if (activeApp?.id === app.id) setActiveApp(null);
+      await refreshApps();
+      setNotice({ kind: "success", message: `${app.name} dihapus.` });
+    } catch (error) {
+      setNotice({ kind: "error", message: error instanceof Error ? error.message : "Gagal menghapus aplikasi." });
+    }
+  }
+
+  const activeEntry = activeApp?.files.find((file) => file.path === activeApp.manifest.entry);
+
   return (
-    <main>
-      <h1>NexOS</h1>
-      <p>Core foundation initialized.</p>
-      <p>
-        The NAPP package reader, manifest validator, compiler, and local
-        installer are being built. Home Screen styling is pending the
-        approved visual direction.
-      </p>
+    <main className="nexos-shell">
+      <header className="topbar">
+        <a className="wordmark" href="#home" aria-label="NexOS home"><span>NEX</span><b>OS</b><i>CORE 01</i></a>
+        <div className="topbar-status"><span className="status-dot" /> LOCAL RUNTIME <span className="status-divider" /> NAPP / 1.0</div>
+        <button className="icon-button manager-toggle" onClick={() => setShowManager((value) => !value)} aria-label="Buka pengelola aplikasi"><Settings2 size={19} /></button>
+      </header>
+
+      {activeApp ? (
+        <section className="runtime-view" aria-label={`Aplikasi ${activeApp.name}`}>
+          <div className="runtime-toolbar">
+            <button className="back-button" onClick={() => setActiveApp(null)}><ArrowLeft size={18} /> HOME</button>
+            <span className="runtime-title">{activeApp.name}</span>
+            <span className="runtime-version">v{activeApp.version}</span>
+          </div>
+          {activeEntry ? (
+            <iframe
+              className="app-frame"
+              title={activeApp.name}
+              sandbox="allow-scripts"
+              referrerPolicy="no-referrer"
+              srcDoc={`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'"></head><body>${getEntryHtml(activeApp)}</body></html>`}
+            />
+          ) : <p className="empty-copy">Entry aplikasi tidak tersedia.</p>}
+        </section>
+      ) : (
+        <section className="home-view" id="home">
+          <div className="hero-line">
+            <div>
+              <p className="eyebrow"><span className="eyebrow-mark">✳</span> BROWSER OPERATING ENVIRONMENT</p>
+              <h1>YOUR SPACE.<br /><em>YOUR APPS.</em></h1>
+            </div>
+            <div className="hero-index"><strong>01</strong><span>HOME<br />SCREEN</span></div>
+          </div>
+
+          <div className="control-strip">
+            <div className="search-box"><Search size={17} /><input aria-label="Cari aplikasi" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="SEARCH INSTALLED APPS" /></div>
+            <button className="install-button" onClick={() => fileInput.current?.click()} disabled={busy}><Plus size={18} /><span>{busy ? "INSTALLING..." : "INSTALL NAPP"}</span></button>
+            <input ref={fileInput} className="file-input" type="file" accept=".napp,application/zip" onChange={(event) => void handleInstall(event.target.files?.[0])} />
+          </div>
+
+          {notice && <div className={`notice notice-${notice.kind}`} role="status"><span>{notice.kind === "success" ? "✓" : "!"}</span>{notice.message}<button onClick={() => setNotice(null)} aria-label="Tutup notifikasi"><X size={15} /></button></div>}
+
+          <div className="section-heading"><div><span className="section-kicker">APPLICATIONS / 001</span><h2>INSTALLED <b>APPS</b></h2></div><span className="app-count">{String(apps.length).padStart(2, "0")} TOTAL</span></div>
+
+          {apps.length === 0 ? (
+            <div className="empty-state">
+              <div className="empty-symbol"><FileArchive size={31} strokeWidth={1.5} /></div>
+              <div><h3>NO APPS INSTALLED</h3><p>Your home screen is clear. Install a <b>.napp</b> package to get started.</p></div>
+              <button className="outline-button" onClick={() => fileInput.current?.click()}><Download size={16} /> CHOOSE NAPP FILE</button>
+            </div>
+          ) : filteredApps.length === 0 ? (
+            <div className="empty-state compact"><Search size={24} /><p>No apps match “{query}”.</p></div>
+          ) : (
+            <div className="app-grid">
+              {filteredApps.map((app, index) => (
+                <article className="app-tile" key={app.id}>
+                  <button className="app-launch" onClick={() => setActiveApp(app)} aria-label={`Buka ${app.name}`}>
+                    <span className="app-icon">{app.icon ? <img src={URL.createObjectURL(app.icon)} alt="" /> : <AppWindow size={27} strokeWidth={1.6} />}</span>
+                    <span className="app-name">{app.name}</span>
+                    <span className="app-id">{app.id}</span>
+                    <span className="launch-hint"><Play size={12} fill="currentColor" /> LAUNCH</span>
+                  </button>
+                  <span className="tile-number">{String(index + 1).padStart(2, "0")}</span>
+                </article>
+              ))}
+            </div>
+          )}
+
+          <footer className="home-footer"><span>NEXOS / WEB RUNTIME</span><span>NOT ANDROID · NOT AN APK INSTALLER</span><span>BUILD 0.1.0</span></footer>
+        </section>
+      )}
+
+      {showManager && !activeApp && (
+        <aside className="manager-panel" aria-label="App manager">
+          <div className="manager-header"><div><span className="section-kicker">SYSTEM TOOL / 01</span><h2>APP <b>MANAGER</b></h2></div><button className="icon-button" onClick={() => setShowManager(false)} aria-label="Tutup pengelola"><X size={19} /></button></div>
+          {apps.length === 0 ? <p className="manager-empty">Belum ada aplikasi yang terpasang.</p> : apps.map((app) => (
+            <div className="manager-row" key={app.id}>
+              <div><strong>{app.name}</strong><small>{app.id} · {app.version}</small></div>
+              <button className="remove-button" onClick={() => void handleUninstall(app)} aria-label={`Hapus ${app.name}`}><Trash2 size={17} /></button>
+            </div>
+          ))}
+          <div className="manager-foot"><Info size={14} /> Apps are stored locally in this browser.</div>
+        </aside>
+      )}
     </main>
   );
 }
