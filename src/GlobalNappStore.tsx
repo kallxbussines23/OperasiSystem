@@ -5,7 +5,7 @@ import { installNapp } from "./napp/installer";
 type CatalogApp = {
   id: string; name: string; version: string; description?: string; developer?: string;
   packagePath: string; sha256?: string; size?: number; offlineSupport?: boolean;
-  networkRequired?: boolean; permissions?: string[]; publishedAt?: string;
+  networkRequired?: boolean; networkAccess?: "none" | "optional" | "required"; permissions?: string[]; publishedAt?: string;
 };
 type Props = { onBack: () => void; onNotice: (kind: "success" | "error", message: string) => void; onInstalled: () => void; };
 const CATALOG_URL = "https://raw.githubusercontent.com/kallxbussines23/OperasiSystem/main/NAPP/catalog.json";
@@ -103,7 +103,7 @@ export default function GlobalNappStore({ onBack, onNotice, onInstalled }: Props
     {loading ? <div className="store-empty">LOADING GLOBAL CATALOG...</div> : filtered.length === 0 ? <div className="store-empty">{apps.length ? "NO APPS MATCH YOUR SEARCH." : "NO PACKAGES PUBLISHED YET."}</div> : <div className="store-grid">{filtered.map((app) => <article className="store-card" key={app.id}>
       <div className="store-card-head"><span className="store-app-icon"><PackageCheck size={22}/></span><span className="store-version">v{app.version}</span></div>
       <h3>{app.name}</h3><p className="store-app-id">{app.id}</p><p className="store-description">{app.description || "A NexOS application package."}</p>
-      <div className="store-meta"><span>BY {app.developer || "INDEPENDENT DEV"}</span><span className={app.offlineSupport ? "offline-tag" : "online-tag"}>{app.offlineSupport ? "OFFLINE READY" : app.networkRequired ? "NETWORK REQUIRED" : "OFFLINE NOT VERIFIED"}</span></div>
+      <div className="store-meta"><span>BY {app.developer || "INDEPENDENT DEV"}</span><span className={app.offlineSupport ? "offline-tag" : "online-tag"}>{app.networkAccess === "required" || app.networkRequired ? "NETWORK REQUIRED" : app.networkAccess === "optional" ? "HYBRID / OPTIONAL NET" : app.offlineSupport ? "OFFLINE READY" : "OFFLINE NOT VERIFIED"}</span></div>
       <button className="store-install" onClick={() => void install(app)} disabled={busyId === app.id}><HardDriveDownload size={16}/>{busyId === app.id ? "INSTALLING..." : "INSTALL APP"}</button>
     </article>)}</div>}
     <div className="store-foot"><CloudDownload size={14}/> INSTALLED PACKAGES ARE STORED LOCALLY. OFFLINE OPERATION DEPENDS ON EACH APP'S IMPLEMENTATION.</div>
