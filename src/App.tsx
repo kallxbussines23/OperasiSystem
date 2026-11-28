@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, AppWindow, FileArchive, Info, Play, Plus, Search, Settings2, Trash2, X, Hammer, Globe2 } from "lucide-react";
+import { ArrowLeft, AppWindow, FileArchive, Folder, Info, Play, Plus, Search, Settings2, Trash2, X, Hammer, Globe2 } from "lucide-react";
 import { installNapp } from "./napp/installer";
 import { buildRuntimeDocument } from "./napp/runtime";
 import { appStore } from "./storage/appStore";
 import NappBuilder from "./NappBuilder";
 import GlobalNappStore from "./GlobalNappStore";
+import FileManager from "./FileManager";
 import type { InstalledNapp } from "./napp/types";
 import "./styles.css";
 
@@ -20,6 +21,7 @@ export default function App() {
   const [activeHtml, setActiveHtml] = useState("");
   const [showManager, setShowManager] = useState(false);
   const [activeTab, setActiveTab] = useState<"build" | "store" | "installed">("installed");
+  const [showFileManager, setShowFileManager] = useState(false);
   const [iconUrls, setIconUrls] = useState<Record<string, string>>({});
   const runtimeUrls = useRef<string[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -110,7 +112,7 @@ export default function App() {
         <button className="icon-button manager-toggle" onClick={() => setShowManager((value) => !value)} aria-label="Buka pengelola aplikasi"><Settings2 size={19} /></button>
       </header>
       {notice && !activeApp && <div className={`global-notice notice notice-${notice.kind}`} role="status"><span>{notice.kind === "success" ? "✓" : "!"}</span>{notice.message}<button onClick={() => setNotice(null)} aria-label="Tutup notifikasi"><X size={15} /></button></div>}
-      {!activeApp && <nav className="workspace-tabs" aria-label="NexOS workspace tabs">
+      {!activeApp && !showFileManager && <nav className="workspace-tabs" aria-label="NexOS workspace tabs">
         <button className={activeTab === "build" ? "workspace-tab active" : "workspace-tab"} onClick={() => { setActiveTab("build"); setShowManager(false); setNotice(null); }}><Hammer size={16} /><span>NAPP BUILD</span><small>01</small></button>
         <button className={activeTab === "store" ? "workspace-tab active" : "workspace-tab"} onClick={() => { setActiveTab("store"); setShowManager(false); setNotice(null); }}><Globe2 size={16} /><span>GLOBAL STORE</span><small>02</small></button>
         <button className={activeTab === "installed" ? "workspace-tab active" : "workspace-tab"} onClick={() => { setActiveTab("installed"); setNotice(null); }}><AppWindow size={16} /><span>INSTALLED APPS</span><small>03</small></button>
@@ -123,6 +125,8 @@ export default function App() {
           </div>
           <iframe className="app-frame" title={activeApp.name} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={activeHtml} />
         </section>
+      ) : showFileManager ? (
+        <FileManager onBack={() => setShowFileManager(false)} />
       ) : activeTab === "store" ? (
         <GlobalNappStore onBack={() => { setActiveTab("installed"); setNotice(null); }} onNotice={(kind, message) => setNotice({ kind, message })} onInstalled={() => void refreshApps()} />
       ) : activeTab === "build" ? (
@@ -136,6 +140,7 @@ export default function App() {
             <input ref={fileInput} className="file-input" type="file" accept=".napp,application/zip" onChange={(event) => void handleInstall(event.target.files?.[0])} />
           </div>
           <div className="section-heading"><div><span className="section-kicker">APPLICATIONS / 001</span><h2>INSTALLED <b>APPS</b></h2></div><span className="app-count">{String(apps.length).padStart(2, "0")} TOTAL</span></div>
+          <div className="system-app-grid"><article className="app-tile system-app-tile"><button className="app-launch" onClick={() => setShowFileManager(true)}><span className="app-icon"><Folder size={27}/></span><span className="app-name">File Manager</span><span className="app-id">nexos.system.files</span><span className="launch-hint"><Play size={12}/> OPEN SYSTEM APP</span></button><span className="tile-number">SYS</span></article></div>
           {apps.length === 0 ? (
             <div className="empty-state"><div className="empty-symbol"><FileArchive size={31} strokeWidth={1.5} /></div><div><h3>NO APPS INSTALLED</h3><p>Your home screen is clear. Build or install a <b>.napp</b> package to get started.</p></div><button className="outline-button" onClick={() => setActiveTab("build")}><Hammer size={16} /> OPEN NAPP BUILDER</button></div>
           ) : filteredApps.length === 0 ? (
