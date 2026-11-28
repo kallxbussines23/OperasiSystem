@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Download, File, FileImage, FileText, Folder, FolderPlus, HardDrive, Search, Trash2, Upload, X } from "lucide-react";
+import { ArrowLeft, Download, File, FileImage, FileText, Folder, HardDrive, Search, Trash2, Upload } from "lucide-react";
 
 type StoredFile = { id: string; name: string; type: string; size: number; modified: number; blob: Blob };
 const DB = "nexos-file-manager";
