@@ -12,9 +12,12 @@ export interface NappManifest {
   name: string;
   version: string;
   description?: string;
+  developer?: string;
   entry: string;
   icon?: string;
   permissions: NappPermission[];
+  offlineSupport?: boolean;
+  networkRequired?: boolean;
   formatVersion?: number;
 }
 
