@@ -1,5 +1,20 @@
 {
   "schemaVersion": 1,
-  "updatedAt": null,
-  "apps": []
+  "updatedAt": "2026-11-28T16:31:15.299Z",
+  "apps": [
+    {
+      "id": "com.nexos.calculator",
+      "name": "NexOS Calculator",
+      "version": "1.0.0",
+      "description": "A clean offline calculator for NexOS.",
+      "developer": "NexOS",
+      "packagePath": "NAPP/com.nexos.calculator/1.0.0.napp",
+      "size": 6874,
+      "offlineSupport": true,
+      "networkRequired": false,
+      "networkAccess": "none",
+      "permissions": [],
+      "publishedAt": "2026-11-28T16:31:15.302Z"
+    }
+  ]
 }
