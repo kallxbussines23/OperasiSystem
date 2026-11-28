@@ -80,8 +80,8 @@ export default async function handler(req: any, res: any) {
     const manifest = validation.manifest;
     const developer = typeof rawManifest.developer === "string" ? rawManifest.developer.slice(0, 80) : "Independent developer";
     const offlineSupport = rawManifest.offlineSupport === true;
-    const networkRequired = rawManifest.networkRequired === true;
-    if (offlineSupport && networkRequired) return res.status(400).json({ error: "offlineSupport dan networkRequired tidak boleh sama-sama true." });
+    const networkAccess = ["none", "optional", "required"].includes(rawManifest.networkAccess) ? rawManifest.networkAccess : (rawManifest.networkRequired === true ? "required" : "none");
+    const networkRequired = networkAccess === "required";
 
     const packagePath = `NAPP/${manifest.id}/${manifest.version}.napp`;
     const digest = createHash("sha256").update(archive).digest("hex");
@@ -100,7 +100,7 @@ export default async function handler(req: any, res: any) {
       id: manifest.id, name: manifest.name, version: manifest.version,
       description: manifest.description || "", developer,
       packagePath, sha256: digest, size: archive.length,
-      offlineSupport, networkRequired,
+      offlineSupport, networkRequired, networkAccess,
       permissions: manifest.permissions, publishedAt: new Date().toISOString()
     };
     catalog.apps = (catalog.apps || []).filter((item: any) => !(item.id === entry.id && item.version === entry.version));
