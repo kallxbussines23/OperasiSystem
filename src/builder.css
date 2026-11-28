@@ -1,0 +1,51 @@
+
+.global-notice { width: min(1120px, calc(100% - 40px)); margin: 16px auto 0; }
+.build-button { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 0 17px; border: 1px solid #f4f0ed; background: transparent; color: #f4f0ed; font-size: 10px; font-weight: 700; letter-spacing: .8px; white-space: nowrap; }
+.build-button:hover { color: #f02a35; border-color: #f02a35; }
+.builder-view { width: min(1120px, calc(100% - 40px)); margin: 0 auto; padding: 28px 0 55px; }
+.builder-top { display:flex; align-items:center; justify-content:space-between; padding-bottom:17px; border-bottom:1px solid var(--line); }
+.builder-code { color:var(--muted); font-size:9px; letter-spacing:1.2px; }
+.builder-hero { padding:clamp(38px,7vw,72px) 0 28px; border-bottom:3px solid var(--red); }
+.builder-hero h1 { font-size:clamp(58px,10vw,104px); }
+.builder-intro { max-width:570px; margin:20px 0 0; color:#aaa5a2; font-size:11px; line-height:1.9; }
+.builder-steps { display:grid; grid-template-columns:repeat(3,1fr); margin:22px 0 18px; border:1px solid var(--line); }
+.builder-steps > div { min-height:58px; display:flex; align-items:center; gap:12px; padding:0 17px; border-right:1px solid var(--line); }
+.builder-steps > div:last-child { border-right:0; }
+.builder-steps b { color:var(--red); font:800 24px 'Barlow Condensed',Impact,sans-serif; }
+.builder-steps span { color:var(--muted); font-size:9px; letter-spacing:.8px; }
+.builder-upload-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.builder-upload { min-height:210px; display:flex; flex-direction:column; align-items:flex-start; gap:14px; padding:20px; border:1px solid var(--line); background:var(--panel); }
+.builder-upload-icon { width:43px; height:43px; display:grid; place-items:center; color:var(--red); border:1px solid #5a3033; background:#231719; }
+.builder-upload h2 { margin:0 0 6px; font:800 23px/1 'Barlow Condensed',Impact,sans-serif; }
+.builder-upload p { max-width:380px; margin:0; color:var(--muted); font-size:10px; line-height:1.7; }
+.builder-upload .outline-button { min-height:39px; margin:0; padding:0 12px; font-size:9px; }
+.builder-file-name { max-width:100%; overflow:hidden; color:var(--muted); font-size:8px; letter-spacing:.7px; text-overflow:ellipsis; white-space:nowrap; }
+.builder-format { display:flex; align-items:center; flex-wrap:wrap; gap:9px; margin-top:18px; padding:14px 0; border-bottom:1px solid var(--line); color:var(--muted); font-size:9px; }
+.builder-format > span { margin-right:5px; color:var(--red); font-weight:700; letter-spacing:1px; }
+.builder-format b { padding:6px 8px; border:1px solid var(--line); color:var(--paper); font-size:8px; font-weight:500; }
+.builder-actions { display:flex; justify-content:flex-end; margin-top:20px; }
+.builder-actions .install-button { min-width:230px; }
+.build-result { display:flex; align-items:center; gap:15px; margin-top:18px; padding:16px; border:1px solid #86bd82; background:#171a16; }
+.build-result > div { display:flex; align-items:center; gap:12px; color:#86bd82; min-width:0; }
+.build-result strong,.build-result span,.build-result small { display:block; }
+.build-result strong { font-size:10px; letter-spacing:.7px; }
+.build-result span { margin-top:5px; overflow-wrap:anywhere; color:var(--paper); font-size:9px; }
+.build-result small { margin-top:4px; color:var(--muted); font-size:8px; }
+.build-result .outline-button { min-height:39px; margin-left:auto; padding:0 12px; font-size:9px; }
+.builder-note { margin-top:24px; padding:16px; border-left:3px solid var(--red); background:#171717; }
+.builder-note b { color:var(--red); font-size:9px; letter-spacing:1px; }
+.builder-note p { max-width:850px; margin:8px 0 0; color:var(--muted); font-size:9px; line-height:1.8; }
+@media(max-width:620px) {
+  .global-notice { width:calc(100% - 32px); }
+  .builder-view { width:calc(100% - 32px); padding-top:20px; }
+  .builder-steps > div { min-height:55px; flex-direction:column; align-items:flex-start; justify-content:center; gap:2px; padding:8px; }
+  .builder-steps b { font-size:19px; }
+  .builder-steps span { font-size:7px; }
+  .builder-upload-grid { grid-template-columns:1fr; }
+  .builder-upload { min-height:190px; }
+  .builder-actions .install-button { width:100%; }
+  .build-result { flex-wrap:wrap; }
+  .build-result .outline-button { flex:1; }
+  .control-strip .search-box { flex-basis:100%; }
+  .control-strip .build-button,.control-strip .install-button { flex:1; padding:0 8px; font-size:9px; }
+}
