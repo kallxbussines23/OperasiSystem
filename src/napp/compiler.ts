@@ -38,7 +38,7 @@ export async function bundleNappSources(filesInput: NappFile[], entryPaths: stri
   const entryImports=entryPaths.map(path=>`import "./${normalize(path)}";`).join("\n");
   const result=await build({
     stdin:{contents:entryImports,resolveDir:"app",sourcefile:"nexos-entry.ts",loader:"ts"},
-    bundle:true,write:false,format:"iife",platform:"browser",target:"es2022",jsx:"automatic",jsxImportSource:"react",
+    bundle:true,write:false,outfile:"nexos-bundle.js",format:"iife",platform:"browser",target:"es2022",jsx:"automatic",jsxImportSource:"react",
     loader:{".png":"dataurl",".jpg":"dataurl",".jpeg":"dataurl",".gif":"dataurl",".webp":"dataurl",".svg":"dataurl",".woff":"dataurl",".woff2":"dataurl",".ttf":"dataurl",".mp3":"dataurl",".mp4":"dataurl",".webm":"dataurl",".ogg":"dataurl"},
     plugins:[{name:"napp-virtual-files",setup(plugin){
       plugin.onResolve({filter:/.*/},args=>{
