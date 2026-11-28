@@ -35,7 +35,7 @@ export async function bundleNappSources(filesInput: NappFile[], entryPaths: stri
     ["nexos:react-dom",`const ReactDOM=window.__NEXOS_REACT_DOM_CLIENT__; export default ReactDOM; export const createRoot=ReactDOM.createRoot, hydrateRoot=ReactDOM.hydrateRoot;`],
     ["nexos:jsx",`const React=window.__NEXOS_REACT__; export const Fragment=React.Fragment; export const jsx=(type,props,key)=>React.createElement(type,{...props,key}); export const jsxs=jsx, jsxDEV=jsx;`]
   ]);
-  const entryImports=entryPaths.map(path=>`import "./${normalize(path)}";`).join("\\n");
+  const entryImports=entryPaths.map(path=>`import "./${normalize(path)}";`).join("\n");
   const result=await build({
     stdin:{contents:entryImports,resolveDir:"app",sourcefile:"nexos-entry.ts",loader:"ts"},
     bundle:true,write:false,format:"iife",platform:"browser",target:"es2022",jsx:"automatic",jsxImportSource:"react",
