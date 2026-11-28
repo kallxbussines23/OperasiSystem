@@ -21,17 +21,14 @@ Optional fields:
 
 Use `networkAccess: "none"` for fully local apps, `"optional"` for hybrid apps that can work offline but use network features when available, or `"required"` when core features need a remote service. An app cannot declare both `offlineSupport: true` and `networkAccess: "required"`.
 
-## Publish directly to GitHub
+## Publish through NexOS
 
-Global NAPP uses GitHub's Contents REST API directly from the developer's browser. No Vercel, external upload server, or GitHub Actions secret is required.
+Developers open NexOS → Global NAPP → Developer Publish, select a `.napp` file, and publish. No GitHub token is requested from developers.
 
-1. Create a GitHub fine-grained personal access token.
-2. Restrict repository access to `kallxbussines23/OperasiSystem` only.
-3. Grant **Contents: Read and write**. No Actions permission is required.
-4. Open NexOS → Global NAPP → Developer Publish.
-5. Select the `.napp` package and paste the token into the password field.
-6. Publish. The package and updated catalog are committed to the `main` branch.
+The Vercel serverless endpoint validates the package and uses the repository owner's `GITHUB_TOKEN` environment variable to commit the package to this repository and update `NAPP/catalog.json`. The token must never be exposed in frontend code or sent to the browser.
 
-The token is held only in page memory and is cleared after a successful publish or when the store component is closed. Never paste a token into a public issue, chat, or source file. Prefer a short-lived token and revoke it after testing. GitHub token access is powerful: only give trusted developers publishing access.
+### Vercel setup
 
-GitHub Contents API has per-file size limits; the browser publisher currently caps NAPP archives at 50 MB. Publishing the package and catalog uses two commits, so if the catalog update fails after the package commit, retry publishing the same version to finish updating the catalog.
+Add `GITHUB_TOKEN` in the Vercel project's Environment Variables (Production and Preview if both are used). Use a fine-grained GitHub token restricted to `kallxbussines23/OperasiSystem` with **Contents: Read and write** permission, then redeploy.
+
+The current Vercel Functions upload endpoint accepts packages up to 3 MB because of the serverless request-body limit. Larger packages need a direct-upload storage flow rather than increasing the browser-side limit.
