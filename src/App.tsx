@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, AppWindow, Check, Download, Info, Play, Search, X } from "lucide-react";
+import { ArrowLeft, AppWindow, Check, Download, Info, Play, X } from "lucide-react";
 import { installNapp } from "./napp/installer";
 import { buildRuntimeDocument } from "./napp/runtime";
 import { appStore } from "./storage/appStore";
