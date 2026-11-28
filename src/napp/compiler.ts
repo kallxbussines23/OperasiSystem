@@ -11,7 +11,7 @@ export async function initializeNappCompiler(): Promise<void> {
 const EXTENSIONS = [".tsx",".ts",".jsx",".js",".mjs",".css"];
 function normalize(path: string): string {
   const parts: string[] = [];
-  for (const part of path.replace(/\\/g,"/").split("/")) {
+  for (const part of path.replace(/\\\\/g,"/").split("/")) {
     if (!part || part === ".") continue;
     if (part === "..") { if (!parts.length) throw new Error("Import keluar dari folder app tidak diizinkan."); parts.pop(); }
     else parts.push(part);
@@ -19,10 +19,9 @@ function normalize(path: string): string {
   return parts.join("/");
 }
 function resolvePackagePath(request: string, importer: string, files: Map<string,NappFile>): string {
-  // Package files are normalized without the optional leading "app/" folder.
-  // esbuild reports the virtual entry importer as "app/nexos-entry.ts", so
-  // normalize that importer too before resolving relative package imports.
-  const normalizedImporter = importer.startsWith("app/") ? importer.slice(4) : importer;
+  // Package keys omit the optional app/ prefix. esbuild may report the
+  // virtual entry importer as either app/... or /app/..., so strip both.
+  const normalizedImporter = importer.replace(/^\\/?app\\//, "");
   const base = normalize(request.startsWith(".") ? normalizedImporter.split("/").slice(0,-1).concat(request).join("/") : request);
   const match = [base,...EXTENSIONS.map(ext=>base+ext),...EXTENSIONS.map(ext=>base+"/index"+ext)].find(path=>files.has(path));
   if (!match) throw new Error(`Modul "${request}" tidak ditemukan di paket NAPP (dari ${importer}).`);
@@ -30,13 +29,13 @@ function resolvePackagePath(request: string, importer: string, files: Map<string
 }
 export async function bundleNappSources(filesInput: NappFile[], entryPaths: string[]): Promise<CompiledNappSource> {
   await initializeNappCompiler();
-  const files = new Map(filesInput.map(file=>[normalize(file.path.replace(/^app\//,"")),file]));
+  const files = new Map(filesInput.map(file=>[normalize(file.path.replace(/^app\\//,"")),file]));
   const virtual = new Map<string,string>([
     ["nexos:react",`const React=window.__NEXOS_REACT__; export default React; export const createElement=React.createElement, Fragment=React.Fragment, Component=React.Component, PureComponent=React.PureComponent, memo=React.memo, forwardRef=React.forwardRef, lazy=React.lazy, Suspense=React.Suspense, StrictMode=React.StrictMode, createContext=React.createContext, useState=React.useState, useEffect=React.useEffect, useLayoutEffect=React.useLayoutEffect, useMemo=React.useMemo, useCallback=React.useCallback, useRef=React.useRef, useReducer=React.useReducer, useContext=React.useContext, useId=React.useId, useImperativeHandle=React.useImperativeHandle, useTransition=React.useTransition, useDeferredValue=React.useDeferredValue, useSyncExternalStore=React.useSyncExternalStore, startTransition=React.startTransition;`],
     ["nexos:react-dom",`const ReactDOM=window.__NEXOS_REACT_DOM_CLIENT__; export default ReactDOM; export const createRoot=ReactDOM.createRoot, hydrateRoot=ReactDOM.hydrateRoot;`],
     ["nexos:jsx",`const React=window.__NEXOS_REACT__; export const Fragment=React.Fragment; export const jsx=(type,props,key)=>React.createElement(type,{...props,key}); export const jsxs=jsx, jsxDEV=jsx;`]
   ]);
-  const entryImports=entryPaths.map(path=>`import "./${normalize(path)}";`).join("\n");
+  const entryImports=entryPaths.map(path=>`import "./${normalize(path)}";`).join("\\n");
   const result=await build({
     stdin:{contents:entryImports,resolveDir:"app",sourcefile:"nexos-entry.ts",loader:"ts"},
     bundle:true,write:false,format:"iife",platform:"browser",target:"es2022",jsx:"automatic",jsxImportSource:"react",
