@@ -1,0 +1,111 @@
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, CloudDownload, FileArchive, Globe2, HardDriveDownload, PackageCheck, Search, UploadCloud } from "lucide-react";
+import { installNapp } from "./napp/installer";
+
+type CatalogApp = {
+  id: string; name: string; version: string; description?: string; developer?: string;
+  packagePath: string; sha256?: string; size?: number; offlineSupport?: boolean;
+  networkRequired?: boolean; permissions?: string[]; publishedAt?: string;
+};
+type Props = { onBack: () => void; onNotice: (kind: "success" | "error", message: string) => void; onInstalled: () => void; };
+const CATALOG_URL = "https://raw.githubusercontent.com/kallxbussines23/OperasiSystem/main/NAPP/catalog.json";
+const RAW_BASE = "https://raw.githubusercontent.com/kallxbussines23/OperasiSystem/main/";
+const API_URL = import.meta.env.VITE_NAPP_API_URL || "/api/napp/upload";
+
+export default function GlobalNappStore({ onBack, onNotice, onInstalled }: Props) {
+  const [apps, setApps] = useState<CatalogApp[]>([]);
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState("");
+  const [showPublisher, setShowPublisher] = useState(false);
+  const [packageFile, setPackageFile] = useState<File | null>(null);
+  const [uploadKey, setUploadKey] = useState("");
+  const [publishing, setPublishing] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  async function loadCatalog() {
+    setLoading(true);
+    try {
+      const response = await fetch(CATALOG_URL, { cache: "no-store" });
+      if (!response.ok) throw new Error("Katalog Global NAPP tidak dapat dimuat.");
+      const data = await response.json();
+      setApps(Array.isArray(data.apps) ? data.apps : []);
+    } catch (error) {
+      onNotice("error", error instanceof Error ? error.message : "Gagal memuat katalog.");
+    } finally { setLoading(false); }
+  }
+  useEffect(() => { void loadCatalog(); }, []);
+
+  const filtered = apps.filter((app) => {
+    const term = query.trim().toLowerCase();
+    return !term || [app.name, app.id, app.description || "", app.developer || ""].some((value) => value.toLowerCase().includes(term));
+  });
+
+  async function install(app: CatalogApp) {
+    setBusyId(app.id);
+    try {
+      const response = await fetch(RAW_BASE + app.packagePath);
+      if (!response.ok) throw new Error("Paket aplikasi tidak ditemukan di repository.");
+      const blob = await response.blob();
+      if (app.sha256) {
+        const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+        const actual = Array.from(new Uint8Array(digest)).map((value) => value.toString(16).padStart(2, "0")).join("");
+        if (actual !== app.sha256) throw new Error("Checksum paket tidak cocok. Instalasi dibatalkan.");
+      }
+      const installed = await installNapp(blob);
+      onInstalled();
+      onNotice("success", installed.name + " berhasil di-install dari Global NAPP.");
+    } catch (error) {
+      onNotice("error", error instanceof Error ? error.message : "Instalasi gagal.");
+    } finally { setBusyId(""); }
+  }
+
+  async function publish() {
+    if (!packageFile || !uploadKey.trim()) {
+      onNotice("error", "Pilih file .napp dan masukkan Developer Upload Key.");
+      return;
+    }
+    if (!packageFile.name.toLowerCase().endsWith(".napp")) {
+      onNotice("error", "File harus berekstensi .napp.");
+      return;
+    }
+    setPublishing(true);
+    try {
+      const response = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream", "X-NAPP-Upload-Key": uploadKey },
+        body: packageFile
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Upload gagal.");
+      onNotice("success", result.app.name + " v" + result.app.version + " berhasil dipublikasikan.");
+      setPackageFile(null);
+      if (fileRef.current) fileRef.current.value = "";
+      setShowPublisher(false);
+      await loadCatalog();
+    } catch (error) {
+      onNotice("error", error instanceof Error ? error.message : "Upload gagal.");
+    } finally { setPublishing(false); }
+  }
+
+  return <section className="global-store">
+    <div className="store-top"><button className="back-button" onClick={onBack}><ArrowLeft size={17} /> HOME</button><span className="builder-code">NEXOS NETWORK / GLOBAL NAPP</span></div>
+    <div className="store-hero"><div><p className="eyebrow"><Globe2 size={13} /> GLOBAL APPLICATION NETWORK</p><h1>GLOBAL <em>NAPP.</em></h1><p>Discover, install, and manage applications published for NexOS.</p></div><div className="store-total"><strong>{String(apps.length).padStart(2,"0")}</strong><span>PACKAGES<br/>PUBLISHED</span></div></div>
+    <div className="store-controls"><label className="search-box"><Search size={17}/><input aria-label="Search Global NAPP" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="SEARCH GLOBAL APPS"/></label><button className="build-button" onClick={() => setShowPublisher((value) => !value)}><UploadCloud size={16}/>{showPublisher ? "CLOSE PUBLISHER" : "DEVELOPER PUBLISH"}</button></div>
+    {showPublisher && <div className="publisher-panel">
+      <div><span className="section-kicker">DEVELOPER CHANNEL / UPLOAD</span><h2>PUBLISH <b>PACKAGE</b></h2><p>Upload a validated .napp package. The GitHub token stays on the server; this form only sends your separate developer upload key.</p></div>
+      <input ref={fileRef} className="store-file-input" type="file" accept=".napp,application/zip" onChange={(event) => setPackageFile(event.target.files?.[0] || null)}/>
+      <button className="outline-button" onClick={() => fileRef.current?.click()}><FileArchive size={15}/>{packageFile ? packageFile.name : "SELECT .NAPP FILE"}</button>
+      <label className="publisher-key"><span>DEVELOPER UPLOAD KEY</span><input type="password" autoComplete="off" value={uploadKey} onChange={(event) => setUploadKey(event.target.value)} placeholder="Enter upload key"/></label>
+      <button className="install-button" onClick={() => void publish()} disabled={publishing}><UploadCloud size={16}/>{publishing ? "PUBLISHING..." : "UPLOAD TO GLOBAL NAPP"}</button>
+    </div>}
+    <div className="store-section-title"><div><span className="section-kicker">PUBLIC CATALOG / 001</span><h2>DISCOVER <b>APPS</b></h2></div><span className="app-count">{apps.length} LISTED</span></div>
+    {loading ? <div className="store-empty">LOADING GLOBAL CATALOG...</div> : filtered.length === 0 ? <div className="store-empty">{apps.length ? "NO APPS MATCH YOUR SEARCH." : "NO PACKAGES PUBLISHED YET."}</div> : <div className="store-grid">{filtered.map((app) => <article className="store-card" key={app.id}>
+      <div className="store-card-head"><span className="store-app-icon"><PackageCheck size={22}/></span><span className="store-version">v{app.version}</span></div>
+      <h3>{app.name}</h3><p className="store-app-id">{app.id}</p><p className="store-description">{app.description || "A NexOS application package."}</p>
+      <div className="store-meta"><span>BY {app.developer || "INDEPENDENT DEV"}</span><span className={app.offlineSupport ? "offline-tag" : "online-tag"}>{app.offlineSupport ? "OFFLINE READY" : app.networkRequired ? "NETWORK REQUIRED" : "OFFLINE NOT VERIFIED"}</span></div>
+      <button className="store-install" onClick={() => void install(app)} disabled={busyId === app.id}><HardDriveDownload size={16}/>{busyId === app.id ? "INSTALLING..." : "INSTALL APP"}</button>
+    </article>)}</div>}
+    <div className="store-foot"><CloudDownload size={14}/> INSTALLED PACKAGES ARE STORED LOCALLY. OFFLINE OPERATION DEPENDS ON EACH APP'S IMPLEMENTATION.</div>
+  </section>;
+}
