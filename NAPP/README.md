@@ -20,7 +20,7 @@ Optional fields:
 }
 ```
 
-Set `offlineSupport: true` only when all required app code, styles, fonts, and assets are packaged locally and the app's core features work without a connection. Set `networkRequired: true` when core functionality needs a remote service. Do not set both to true.
+Set `offlineSupport: true` only when all required app code, styles, fonts, and assets are packaged locally and the app's core features work without a connection. Use `networkAccess: "none"` for fully local apps, `"optional"` for hybrid apps that can work offline but use network features when available, or `"required"` when core features need a remote service. An app cannot declare both `offlineSupport: true` and `networkAccess: "required"`. The runtime allows HTTPS/WSS connections only when the manifest declares optional or required network access.
 
 ## Upload API
 
