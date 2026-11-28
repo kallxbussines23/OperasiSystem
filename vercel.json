@@ -1,9 +1,4 @@
 {
-  "functions": {
-    "api/napp/upload.ts": {
-      "maxDuration": 60
-    }
-  },
   "headers": [
     {
       "source": "/NAPP/(.*)",
