@@ -29,7 +29,7 @@ function resolvePackagePath(request: string, importer: string, files: Map<string
 }
 export async function bundleNappSources(filesInput: NappFile[], entryPaths: string[]): Promise<CompiledNappSource> {
   await initializeNappCompiler();
-  const files = new Map(filesInput.map(file=>[normalize(file.path.replace(/^app\\//,"")),file]));
+  const files = new Map(filesInput.map(file=>[normalize(file.path.replace(/^app\//,"")),file]));
   const virtual = new Map<string,string>([
     ["nexos:react",`const React=window.__NEXOS_REACT__; export default React; export const createElement=React.createElement, Fragment=React.Fragment, Component=React.Component, PureComponent=React.PureComponent, memo=React.memo, forwardRef=React.forwardRef, lazy=React.lazy, Suspense=React.Suspense, StrictMode=React.StrictMode, createContext=React.createContext, useState=React.useState, useEffect=React.useEffect, useLayoutEffect=React.useLayoutEffect, useMemo=React.useMemo, useCallback=React.useCallback, useRef=React.useRef, useReducer=React.useReducer, useContext=React.useContext, useId=React.useId, useImperativeHandle=React.useImperativeHandle, useTransition=React.useTransition, useDeferredValue=React.useDeferredValue, useSyncExternalStore=React.useSyncExternalStore, startTransition=React.startTransition;`],
     ["nexos:react-dom",`const ReactDOM=window.__NEXOS_REACT_DOM_CLIENT__; export default ReactDOM; export const createRoot=ReactDOM.createRoot, hydrateRoot=ReactDOM.hydrateRoot;`],
