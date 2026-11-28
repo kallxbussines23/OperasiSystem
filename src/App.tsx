@@ -19,8 +19,7 @@ export default function App() {
   const [activeApp, setActiveApp] = useState<InstalledNapp | null>(null);
   const [activeHtml, setActiveHtml] = useState("");
   const [showManager, setShowManager] = useState(false);
-  const [showBuilder, setShowBuilder] = useState(false);
-  const [showStore, setShowStore] = useState(false);
+  const [activeTab, setActiveTab] = useState<"build" | "store" | "installed">("installed");
   const [iconUrls, setIconUrls] = useState<Record<string, string>>({});
   const runtimeUrls = useRef<string[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -111,6 +110,11 @@ export default function App() {
         <button className="icon-button manager-toggle" onClick={() => setShowManager((value) => !value)} aria-label="Buka pengelola aplikasi"><Settings2 size={19} /></button>
       </header>
       {notice && !activeApp && <div className={`global-notice notice notice-${notice.kind}`} role="status"><span>{notice.kind === "success" ? "✓" : "!"}</span>{notice.message}<button onClick={() => setNotice(null)} aria-label="Tutup notifikasi"><X size={15} /></button></div>}
+      {!activeApp && <nav className="workspace-tabs" aria-label="NexOS workspace tabs">
+        <button className={activeTab === "build" ? "workspace-tab active" : "workspace-tab"} onClick={() => { setActiveTab("build"); setShowManager(false); setNotice(null); }}><Hammer size={16} /><span>NAPP BUILD</span><small>01</small></button>
+        <button className={activeTab === "store" ? "workspace-tab active" : "workspace-tab"} onClick={() => { setActiveTab("store"); setShowManager(false); setNotice(null); }}><Globe2 size={16} /><span>GLOBAL STORE</span><small>02</small></button>
+        <button className={activeTab === "installed" ? "workspace-tab active" : "workspace-tab"} onClick={() => { setActiveTab("installed"); setNotice(null); }}><AppWindow size={16} /><span>INSTALLED APPS</span><small>03</small></button>
+      </nav>}
       {activeApp ? (
         <section className="runtime-view" aria-label={`Aplikasi ${activeApp.name}`}>
           <div className="runtime-toolbar">
@@ -119,23 +123,21 @@ export default function App() {
           </div>
           <iframe className="app-frame" title={activeApp.name} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={activeHtml} />
         </section>
-      ) : showStore ? (
-        <GlobalNappStore onBack={() => { setShowStore(false); setNotice(null); }} onNotice={(kind, message) => setNotice({ kind, message })} onInstalled={() => void refreshApps()} />
-      ) : showBuilder ? (
-        <NappBuilder onBack={() => { setShowBuilder(false); setNotice(null); }} onNotice={(kind, message) => setNotice({ kind, message })} />
+      ) : activeTab === "store" ? (
+        <GlobalNappStore onBack={() => { setActiveTab("installed"); setNotice(null); }} onNotice={(kind, message) => setNotice({ kind, message })} onInstalled={() => void refreshApps()} />
+      ) : activeTab === "build" ? (
+        <NappBuilder onBack={() => { setActiveTab("installed"); setNotice(null); }} onNotice={(kind, message) => setNotice({ kind, message })} />
       ) : (
         <section className="home-view" id="home">
           <div className="hero-line"><div><p className="eyebrow"><span className="eyebrow-mark">✳</span> BROWSER OPERATING ENVIRONMENT</p><h1>YOUR SPACE.<br /><em>YOUR APPS.</em></h1></div><div className="hero-index"><strong>01</strong><span>HOME<br />SCREEN</span></div></div>
           <div className="control-strip">
             <div className="search-box"><Search size={17} /><input aria-label="Cari aplikasi" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="SEARCH INSTALLED APPS" /></div>
-            <button className="build-button" onClick={() => { setShowStore(true); setNotice(null); }}><Globe2 size={16} /><span>GLOBAL NAPP</span></button>
-            <button className="build-button" onClick={() => { setShowBuilder(true); setNotice(null); }}><Hammer size={17} /><span>NAPP BUILD</span></button>
-            <button className="install-button" onClick={() => fileInput.current?.click()} disabled={busy}><Plus size={18} /><span>{busy ? "INSTALLING..." : "INSTALL NAPP"}</span></button>
+<button className="install-button" onClick={() => fileInput.current?.click()} disabled={busy}><Plus size={18} /><span>{busy ? "INSTALLING..." : "INSTALL NAPP"}</span></button>
             <input ref={fileInput} className="file-input" type="file" accept=".napp,application/zip" onChange={(event) => void handleInstall(event.target.files?.[0])} />
           </div>
           <div className="section-heading"><div><span className="section-kicker">APPLICATIONS / 001</span><h2>INSTALLED <b>APPS</b></h2></div><span className="app-count">{String(apps.length).padStart(2, "0")} TOTAL</span></div>
           {apps.length === 0 ? (
-            <div className="empty-state"><div className="empty-symbol"><FileArchive size={31} strokeWidth={1.5} /></div><div><h3>NO APPS INSTALLED</h3><p>Your home screen is clear. Build or install a <b>.napp</b> package to get started.</p></div><button className="outline-button" onClick={() => setShowBuilder(true)}><Hammer size={16} /> OPEN NAPP BUILDER</button></div>
+            <div className="empty-state"><div className="empty-symbol"><FileArchive size={31} strokeWidth={1.5} /></div><div><h3>NO APPS INSTALLED</h3><p>Your home screen is clear. Build or install a <b>.napp</b> package to get started.</p></div><button className="outline-button" onClick={() => setActiveTab("build")}><Hammer size={16} /> OPEN NAPP BUILDER</button></div>
           ) : filteredApps.length === 0 ? (
             <div className="empty-state compact"><Search size={24} /><p>No apps match “{query}”.</p></div>
           ) : (
@@ -159,7 +161,7 @@ export default function App() {
           <footer className="home-footer"><span>NEXOS / WEB RUNTIME</span><span>NOT ANDROID · NOT AN APK INSTALLER</span><span>BUILD 0.3.0</span></footer>
         </section>
       )}
-      {showManager && !activeApp && !showBuilder && !showStore && (
+      {showManager && !activeApp && activeTab === "installed" && (
         <aside className="manager-panel" aria-label="App manager">
           <div className="manager-header"><div><span className="section-kicker">SYSTEM TOOL / 01</span><h2>APP <b>MANAGER</b></h2></div><button className="icon-button" onClick={() => setShowManager(false)} aria-label="Tutup pengelola"><X size={19} /></button></div>
           {apps.length === 0 ? <p className="manager-empty">Belum ada aplikasi yang terpasang.</p> : apps.map((app) => (
