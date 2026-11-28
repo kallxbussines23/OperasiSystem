@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, AppWindow, FileArchive, Info, Play, Plus, Search, Settings2, Trash2, X, Hammer, Globe2 } from "lucide-react";
+import { ArrowLeft, AppWindow, Check, Download, Info, Play, Search, X } from "lucide-react";
 import { installNapp } from "./napp/installer";
 import { buildRuntimeDocument } from "./napp/runtime";
 import { appStore } from "./storage/appStore";
-import NappBuilder from "./NappBuilder";
-import GlobalNappStore from "./GlobalNappStore";
 import type { InstalledNapp } from "./napp/types";
 import "./styles.css";
 
@@ -12,22 +10,25 @@ type Notice = { kind: "success" | "error"; message: string };
 
 export default function App() {
   const [apps, setApps] = useState<InstalledNapp[]>([]);
-  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<InstalledNapp | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
   const [activeApp, setActiveApp] = useState<InstalledNapp | null>(null);
   const [activeHtml, setActiveHtml] = useState("");
-  const [showManager, setShowManager] = useState(false);
-  const [showBuilder, setShowBuilder] = useState(false);
-  const [showStore, setShowStore] = useState(false);
   const [iconUrls, setIconUrls] = useState<Record<string, string>>({});
   const runtimeUrls = useRef<string[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
 
   async function refreshApps() {
-    try { setApps(await appStore.list()); }
-    catch (error) { setNotice({ kind: "error", message: error instanceof Error ? error.message : "Penyimpanan belum tersedia." }); }
+    try {
+      const installed = await appStore.list();
+      setApps(installed);
+      setSelected((current) => current ? installed.find((app) => app.id === current.id) ?? null : null);
+    } catch (error) {
+      setNotice({ kind: "error", message: error instanceof Error ? error.message : "Penyimpanan aplikasi tidak tersedia." });
+    }
   }
+
   useEffect(() => { void refreshApps(); }, []);
   useEffect(() => {
     const next: Record<string, string> = {};
@@ -60,104 +61,125 @@ export default function App() {
     return () => window.removeEventListener("message", onBridgeMessage);
   }, [activeApp]);
 
-  const filteredApps = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    return apps.filter((app) => !normalized || app.name.toLowerCase().includes(normalized) || app.id.includes(normalized));
-  }, [apps, query]);
+  const visibleApps = useMemo(() => [...apps].sort((a, b) => a.name.localeCompare(b.name)), [apps]);
 
   async function handleInstall(file?: File) {
     if (!file) return;
-    if (!file.name.toLowerCase().endsWith(".napp")) { setNotice({ kind: "error", message: "Pilih file dengan ekstensi .napp." }); return; }
-    setBusy(true); setNotice(null);
+    if (!file.name.toLowerCase().endsWith(".napp")) {
+      setNotice({ kind: "error", message: "Pilih paket aplikasi .napp." });
+      return;
+    }
+    setBusy(true);
+    setNotice(null);
     try {
       const installed = await installNapp(file);
       await refreshApps();
-      setNotice({ kind: "success", message: `${installed.name} berhasil dipasang.` });
-    } catch (error) { setNotice({ kind: "error", message: error instanceof Error ? error.message : "Paket tidak dapat dipasang." }); }
-    finally { setBusy(false); if (fileInput.current) fileInput.current.value = ""; }
+      setSelected(installed);
+      setNotice({ kind: "success", message: installed.name + " berhasil dipasang." });
+    } catch (error) {
+      setNotice({ kind: "error", message: error instanceof Error ? error.message : "Paket tidak dapat dipasang." });
+    } finally {
+      setBusy(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
   }
 
   async function launchApp(app: InstalledNapp) {
     try {
-      const document = await buildRuntimeDocument(app);
+      const runtime = await buildRuntimeDocument(app);
       runtimeUrls.current.forEach(URL.revokeObjectURL);
-      runtimeUrls.current = document.assetUrls;
-      setActiveHtml(document.html);
+      runtimeUrls.current = runtime.assetUrls;
+      setActiveHtml(runtime.html);
       setActiveApp(app);
-      setShowManager(false);
       setNotice(null);
     } catch (error) {
-      setNotice({ kind: "error", message: error instanceof Error ? error.message : "Gagal menyiapkan runtime aplikasi." });
+      setNotice({ kind: "error", message: error instanceof Error ? error.message : "Aplikasi gagal dijalankan." });
     }
   }
 
-  async function handleUninstall(app: InstalledNapp) {
-    if (!window.confirm(`Hapus ${app.name} dari NexOS?`)) return;
-    try {
-      await appStore.uninstall(app.id);
-      if (activeApp?.id === app.id) { setActiveApp(null); setActiveHtml(""); runtimeUrls.current.forEach(URL.revokeObjectURL); runtimeUrls.current = []; }
-      await refreshApps();
-      setNotice({ kind: "success", message: `${app.name} dihapus.` });
-    } catch (error) { setNotice({ kind: "error", message: error instanceof Error ? error.message : "Gagal menghapus aplikasi." }); }
+  const packageSize = selected?.files.reduce((total, file) => total + (file.size || file.blob.size || 0), 0) ?? 0;
+  const formatSize = (bytes: number) => bytes < 1024 * 1024 ? (bytes / 1024).toFixed(1) + " KB" : (bytes / (1024 * 1024)).toFixed(2) + " MB";
+  const network = selected?.manifest.networkAccess ?? (selected?.manifest.networkRequired ? "required" : "optional");
+
+  if (activeApp) {
+    return (
+      <main className="nexos-shell runtime-view">
+        <div className="runtime-toolbar">
+          <button className="back-button" onClick={() => {
+            setActiveApp(null); setActiveHtml("");
+            runtimeUrls.current.forEach(URL.revokeObjectURL); runtimeUrls.current = [];
+          }}><ArrowLeft size={17} /> LAUNCHER</button>
+          <span className="runtime-title">{activeApp.name}</span>
+          <span className="runtime-version">v{activeApp.version}</span>
+        </div>
+        <iframe className="app-frame" title={activeApp.name} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={activeHtml} />
+      </main>
+    );
   }
 
   return (
     <main className="nexos-shell">
-      <header className="topbar">
-        <a className="wordmark" href="#home" aria-label="NexOS home"><span>NEX</span><b>OS</b><i>CORE 01</i></a>
-        <div className="topbar-status"><span className="status-dot" /> LOCAL RUNTIME <span className="status-divider" /> NAPP / 1.0</div>
-        <button className="icon-button manager-toggle" onClick={() => setShowManager((value) => !value)} aria-label="Buka pengelola aplikasi"><Settings2 size={19} /></button>
+      <header className="launcher-header">
+        <a className="wordmark" href="#launcher" aria-label="NexOS launcher"><span>NEX</span><b>OS</b></a>
+        <span className="launcher-label">APP LAUNCHER</span>
       </header>
-      {notice && !activeApp && <div className={`global-notice notice notice-${notice.kind}`} role="status"><span>{notice.kind === "success" ? "✓" : "!"}</span>{notice.message}<button onClick={() => setNotice(null)} aria-label="Tutup notifikasi"><X size={15} /></button></div>}
-      {activeApp ? (
-        <section className="runtime-view" aria-label={`Aplikasi ${activeApp.name}`}>
-          <div className="runtime-toolbar">
-            <button className="back-button" onClick={() => { setActiveApp(null); setActiveHtml(""); runtimeUrls.current.forEach(URL.revokeObjectURL); runtimeUrls.current = []; }}><ArrowLeft size={18} /> HOME</button>
-            <span className="runtime-title">{activeApp.name}</span><span className="runtime-version">v{activeApp.version}</span>
+
+      <section className="launcher-layout" id="launcher">
+        <div className="launcher-heading">
+          <div>
+            <p className="eyebrow">NEXOS / INSTALLED APPLICATIONS</p>
+            <h1>YOUR <em>APPS.</em></h1>
           </div>
-          <iframe className="app-frame" title={activeApp.name} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={activeHtml} />
-        </section>
-      ) : showStore ? (
-        <GlobalNappStore onBack={() => { setShowStore(false); setNotice(null); }} onNotice={(kind, message) => setNotice({ kind, message })} onInstalled={() => void refreshApps()} />
-      ) : showBuilder ? (
-        <NappBuilder onBack={() => { setShowBuilder(false); setNotice(null); }} onNotice={(kind, message) => setNotice({ kind, message })} />
-      ) : (
-        <section className="home-view" id="home">
-          <div className="hero-line"><div><p className="eyebrow"><span className="eyebrow-mark">✳</span> BROWSER OPERATING ENVIRONMENT</p><h1>YOUR SPACE.<br /><em>YOUR APPS.</em></h1></div><div className="hero-index"><strong>01</strong><span>HOME<br />SCREEN</span></div></div>
-          <div className="control-strip">
-            <div className="search-box"><Search size={17} /><input aria-label="Cari aplikasi" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="SEARCH INSTALLED APPS" /></div>
-            <button className="build-button" onClick={() => { setShowStore(true); setNotice(null); }}><Globe2 size={16} /><span>GLOBAL NAPP</span></button>
-            <button className="build-button" onClick={() => { setShowBuilder(true); setNotice(null); }}><Hammer size={17} /><span>NAPP BUILD</span></button>
-            <button className="install-button" onClick={() => fileInput.current?.click()} disabled={busy}><Plus size={18} /><span>{busy ? "INSTALLING..." : "INSTALL NAPP"}</span></button>
-            <input ref={fileInput} className="file-input" type="file" accept=".napp,application/zip" onChange={(event) => void handleInstall(event.target.files?.[0])} />
-          </div>
-          <div className="section-heading"><div><span className="section-kicker">APPLICATIONS / 001</span><h2>INSTALLED <b>APPS</b></h2></div><span className="app-count">{String(apps.length).padStart(2, "0")} TOTAL</span></div>
-          {apps.length === 0 ? (
-            <div className="empty-state"><div className="empty-symbol"><FileArchive size={31} strokeWidth={1.5} /></div><div><h3>NO APPS INSTALLED</h3><p>Your home screen is clear. Build or install a <b>.napp</b> package to get started.</p></div><button className="outline-button" onClick={() => setShowBuilder(true)}><Hammer size={16} /> OPEN NAPP BUILDER</button></div>
-          ) : filteredApps.length === 0 ? (
-            <div className="empty-state compact"><Search size={24} /><p>No apps match “{query}”.</p></div>
-          ) : (
-            <div className="app-grid">{filteredApps.map((app, index) => (
-              <article className="app-tile" key={app.id}>
-                <button className="app-launch" onClick={() => void launchApp(app)} aria-label={`Buka ${app.name}`}>
-                  <span className="app-icon">{iconUrls[app.id] ? <img src={iconUrls[app.id]} alt="" /> : <AppWindow size={27} strokeWidth={1.6} />}</span>
-                  <span className="app-name">{app.name}</span><span className="app-id">{app.id}</span><span className="launch-hint"><Play size={12} fill="currentColor" /> LAUNCH</span>
-                </button><span className="tile-number">{String(index + 1).padStart(2, "0")}</span>
-              </article>
-            ))}</div>
-          )}
-          <footer className="home-footer"><span>NEXOS / WEB RUNTIME</span><span>NOT ANDROID · NOT AN APK INSTALLER</span><span>BUILD 0.3.0</span></footer>
-        </section>
-      )}
-      {showManager && !activeApp && !showBuilder && !showStore && (
-        <aside className="manager-panel" aria-label="App manager">
-          <div className="manager-header"><div><span className="section-kicker">SYSTEM TOOL / 01</span><h2>APP <b>MANAGER</b></h2></div><button className="icon-button" onClick={() => setShowManager(false)} aria-label="Tutup pengelola"><X size={19} /></button></div>
-          {apps.length === 0 ? <p className="manager-empty">Belum ada aplikasi yang terpasang.</p> : apps.map((app) => (
-            <div className="manager-row" key={app.id}><div><strong>{app.name}</strong><small>{app.id} · {app.version}</small></div><button className="remove-button" onClick={() => void handleUninstall(app)} aria-label={`Hapus ${app.name}`}><Trash2 size={17} /></button></div>
-          ))}
-          <div className="manager-foot"><Info size={14} /> Apps are stored locally in this browser.</div>
-        </aside>
-      )}
+          <button className="install-button" onClick={() => fileInput.current?.click()} disabled={busy}>
+            <Download size={16} /> {busy ? "INSTALLING..." : "INSTALL APP"}
+          </button>
+          <input ref={fileInput} className="file-input" type="file" accept=".napp,application/zip" onChange={(event) => void handleInstall(event.target.files?.[0])} />
+        </div>
+
+        {notice && <div className={`notice notice-${notice.kind}`} role="status">
+          <span>{notice.kind === "success" ? <Check size={15} /> : <Info size={15} />}</span>
+          {notice.message}
+          <button onClick={() => setNotice(null)} aria-label="Tutup notifikasi"><X size={15} /></button>
+        </div>}
+
+        <div className="launcher-content">
+          <section className="apps-section" aria-label="Aplikasi terpasang">
+            <div className="section-heading"><h2>INSTALLED APPS</h2><span>{String(apps.length).padStart(2, "0")}</span></div>
+            {visibleApps.length === 0 ? (
+              <div className="empty-state"><AppWindow size={28} /><strong>NO APPS INSTALLED</strong><p>Pasang paket .napp untuk menampilkannya di launcher.</p></div>
+            ) : (
+              <div className="app-grid">{visibleApps.map((app) => (
+                <button className={`app-tile ${selected?.id === app.id ? "is-selected" : ""}`} key={app.id} onClick={() => setSelected(app)} aria-pressed={selected?.id === app.id}>
+                  <span className="app-icon">{iconUrls[app.id] ? <img src={iconUrls[app.id]} alt="" /> : <AppWindow size={25} />}</span>
+                  <span className="app-name">{app.name}</span>
+                  <span className="app-version">VERSION {app.version}</span>
+                </button>
+              ))}</div>
+            )}
+          </section>
+
+          <aside className="app-details" aria-label="Metadata aplikasi">
+            {selected ? <>
+              <div className="details-top"><span>APPLICATION DETAILS</span><span className="details-index">NAPP / 01</span></div>
+              <div className="details-identity">
+                <div className="details-icon">{iconUrls[selected.id] ? <img src={iconUrls[selected.id]} alt="" /> : <AppWindow size={30} />}</div>
+                <div><h2>{selected.name}</h2><p>{selected.manifest.developer || "Unknown developer"}</p></div>
+              </div>
+              <p className="app-description">{selected.description || selected.manifest.description || "No description provided."}</p>
+              <dl className="metadata-list">
+                <div><dt>APP ID</dt><dd>{selected.id}</dd></div>
+                <div><dt>VERSION</dt><dd>{selected.version}</dd></div>
+                <div><dt>PACKAGE CONTENT</dt><dd>{formatSize(packageSize)}</dd></div>
+                <div><dt>PERMISSIONS</dt><dd>{selected.manifest.permissions.length ? selected.manifest.permissions.join(", ") : "None"}</dd></div>
+                <div><dt>OFFLINE SUPPORT</dt><dd>{selected.manifest.offlineSupport ? "SUPPORTED" : "NOT DECLARED"}</dd></div>
+                <div><dt>NETWORK ACCESS</dt><dd>{network.toUpperCase()}</dd></div>
+              </dl>
+              <button className="launch-button" onClick={() => void launchApp(selected)}><Play size={16} fill="currentColor" /> LAUNCH APPLICATION</button>
+            </> : <div className="details-empty"><Info size={25} /><strong>SELECT AN APP</strong><p>Pilih aplikasi untuk melihat metadata dan menjalankannya.</p></div>}
+          </aside>
+        </div>
+        <footer className="launcher-footer"><span>NEXOS</span><span>LOCAL APP LIBRARY · .NAPP RUNTIME</span></footer>
+      </section>
     </main>
   );
 }
