@@ -7,7 +7,7 @@ const REPO = process.env.NAPP_REPOSITORY || "kallxbussines23/OperasiSystem";
 const BRANCH = process.env.NAPP_BRANCH || "main";
 const TOKEN = process.env.NAPP_UPLOAD_TOKEN;
 const UPLOAD_KEY = process.env.NAPP_UPLOAD_KEY;
-const MAX_BYTES = 50 * 1024 * 1024;
+const MAX_BYTES = 4 * 1024 * 1024;
 
 async function readBody(req: any): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -15,7 +15,7 @@ async function readBody(req: any): Promise<Buffer> {
   for await (const chunk of req) {
     const part = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += part.length;
-    if (size > MAX_BYTES) throw new Error("Paket melebihi batas 50 MB.");
+    if (size > MAX_BYTES) throw new Error("Paket melebihi batas upload server 4 MB.");
     chunks.push(part);
   }
   return Buffer.concat(chunks);
@@ -45,6 +45,8 @@ async function putFile(path: string, content: string, message: string, sha?: str
     body: JSON.stringify({ message, content, branch: BRANCH, ...(sha ? { sha } : {}) })
   });
 }
+
+export const config = { api: { bodyParser: false } };
 
 export default async function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", process.env.NAPP_ALLOWED_ORIGIN || "*");
