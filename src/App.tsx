@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, AppWindow, Download, FileArchive, FolderOpen, Info, Play, Plus, Search, Settings2, Trash2, X } from "lucide-react";
+import { ArrowLeft, AppWindow, Download, FileArchive, Info, Play, Plus, Search, Settings2, Trash2, X } from "lucide-react";
 import { installNapp } from "./napp/installer";
 import { appStore } from "./storage/appStore";
 import type { InstalledNapp } from "./napp/types";
@@ -7,10 +7,14 @@ import "./styles.css";
 
 type Notice = { kind: "success" | "error"; message: string };
 
-function getEntryHtml(app: InstalledNapp): string {
-  const entry = app.files.find((file) => file.path === app.manifest.entry);
-  if (!entry) throw new Error("Entry app tidak ditemukan di paket.");
-  return "";
+function makeSandboxDocument(source: string): string {
+  const policy = "default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'";
+  const csp = `<meta http-equiv="Content-Security-Policy" content="${policy}">`;
+  const withoutBase = source.replace(/<base\\b[^>]*>/gi, "");
+  if (/<head\\b[^>]*>/i.test(withoutBase)) {
+    return withoutBase.replace(/<head\\b[^>]*>/i, (head) => head + csp);
+  }
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${csp}</head><body>${withoutBase}</body></html>`;
 }
 
 export default function App() {
@@ -19,7 +23,9 @@ export default function App() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
   const [activeApp, setActiveApp] = useState<InstalledNapp | null>(null);
+  const [activeHtml, setActiveHtml] = useState("");
   const [showManager, setShowManager] = useState(false);
+  const [iconUrls, setIconUrls] = useState<Record<string, string>>({});
   const fileInput = useRef<HTMLInputElement>(null);
 
   async function refreshApps() {
@@ -31,6 +37,13 @@ export default function App() {
   }
 
   useEffect(() => { void refreshApps(); }, []);
+
+  useEffect(() => {
+    const next: Record<string, string> = {};
+    for (const app of apps) if (app.icon) next[app.id] = URL.createObjectURL(app.icon);
+    setIconUrls(next);
+    return () => Object.values(next).forEach((url) => URL.revokeObjectURL(url));
+  }, [apps]);
 
   const filteredApps = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -57,19 +70,35 @@ export default function App() {
     }
   }
 
+  async function launchApp(app: InstalledNapp) {
+    const entry = app.files.find((file) => file.path === app.manifest.entry);
+    if (!entry) {
+      setNotice({ kind: "error", message: "Entry aplikasi tidak ditemukan." });
+      return;
+    }
+    try {
+      setActiveHtml(makeSandboxDocument(await entry.blob.text()));
+      setActiveApp(app);
+      setShowManager(false);
+    } catch {
+      setNotice({ kind: "error", message: "Gagal membaca entry aplikasi." });
+    }
+  }
+
   async function handleUninstall(app: InstalledNapp) {
     if (!window.confirm(`Hapus ${app.name} dari NexOS?`)) return;
     try {
       await appStore.uninstall(app.id);
-      if (activeApp?.id === app.id) setActiveApp(null);
+      if (activeApp?.id === app.id) {
+        setActiveApp(null);
+        setActiveHtml("");
+      }
       await refreshApps();
       setNotice({ kind: "success", message: `${app.name} dihapus.` });
     } catch (error) {
       setNotice({ kind: "error", message: error instanceof Error ? error.message : "Gagal menghapus aplikasi." });
     }
   }
-
-  const activeEntry = activeApp?.files.find((file) => file.path === activeApp.manifest.entry);
 
   return (
     <main className="nexos-shell">
@@ -82,19 +111,11 @@ export default function App() {
       {activeApp ? (
         <section className="runtime-view" aria-label={`Aplikasi ${activeApp.name}`}>
           <div className="runtime-toolbar">
-            <button className="back-button" onClick={() => setActiveApp(null)}><ArrowLeft size={18} /> HOME</button>
+            <button className="back-button" onClick={() => { setActiveApp(null); setActiveHtml(""); }}><ArrowLeft size={18} /> HOME</button>
             <span className="runtime-title">{activeApp.name}</span>
             <span className="runtime-version">v{activeApp.version}</span>
           </div>
-          {activeEntry ? (
-            <iframe
-              className="app-frame"
-              title={activeApp.name}
-              sandbox="allow-scripts"
-              referrerPolicy="no-referrer"
-              srcDoc={`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'"></head><body>${getEntryHtml(activeApp)}</body></html>`}
-            />
-          ) : <p className="empty-copy">Entry aplikasi tidak tersedia.</p>}
+          <iframe className="app-frame" title={activeApp.name} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={activeHtml} />
         </section>
       ) : (
         <section className="home-view" id="home">
@@ -128,8 +149,8 @@ export default function App() {
             <div className="app-grid">
               {filteredApps.map((app, index) => (
                 <article className="app-tile" key={app.id}>
-                  <button className="app-launch" onClick={() => setActiveApp(app)} aria-label={`Buka ${app.name}`}>
-                    <span className="app-icon">{app.icon ? <img src={URL.createObjectURL(app.icon)} alt="" /> : <AppWindow size={27} strokeWidth={1.6} />}</span>
+                  <button className="app-launch" onClick={() => void launchApp(app)} aria-label={`Buka ${app.name}`}>
+                    <span className="app-icon">{iconUrls[app.id] ? <img src={iconUrls[app.id]} alt="" /> : <AppWindow size={27} strokeWidth={1.6} />}</span>
                     <span className="app-name">{app.name}</span>
                     <span className="app-id">{app.id}</span>
                     <span className="launch-hint"><Play size={12} fill="currentColor" /> LAUNCH</span>
