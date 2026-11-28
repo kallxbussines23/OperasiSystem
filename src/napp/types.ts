@@ -18,6 +18,7 @@ export interface NappManifest {
   permissions: NappPermission[];
   offlineSupport?: boolean;
   networkRequired?: boolean;
+  networkAccess?: "none" | "optional" | "required";
   formatVersion?: number;
 }
 
