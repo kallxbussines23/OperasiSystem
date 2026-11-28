@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, CloudDownload, FileArchive, Globe2, HardDriveDownload, PackageCheck, Search, UploadCloud } from "lucide-react";
 import { installNapp } from "./napp/installer";
+import { inspectNappArchive } from "./napp/archive";
 
 type CatalogApp = {
   id: string; name: string; version: string; description?: string; developer?: string;
@@ -8,9 +9,55 @@ type CatalogApp = {
   networkRequired?: boolean; networkAccess?: "none" | "optional" | "required"; permissions?: string[]; publishedAt?: string;
 };
 type Props = { onBack: () => void; onNotice: (kind: "success" | "error", message: string) => void; onInstalled: () => void; };
-const CATALOG_URL = "https://raw.githubusercontent.com/kallxbussines23/OperasiSystem/main/NAPP/catalog.json";
-const RAW_BASE = "https://raw.githubusercontent.com/kallxbussines23/OperasiSystem/main/";
-const API_URL = import.meta.env.VITE_NAPP_API_URL || "/api/napp/upload";
+const OWNER = "kallxbussines23";
+const REPOSITORY = "OperasiSystem";
+const BRANCH = "main";
+const CATALOG_URL = `https://raw.githubusercontent.com/${OWNER}/${REPOSITORY}/${BRANCH}/NAPP/catalog.json`;
+const RAW_BASE = `https://raw.githubusercontent.com/${OWNER}/${REPOSITORY}/${BRANCH}/`;
+const API_BASE = `https://api.github.com/repos/${OWNER}/${REPOSITORY}/contents/`;
+
+function encodeBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function githubRequest(path: string, token: string, init: RequestInit = {}) {
+  const response = await fetch(API_BASE + path.split("/").map(encodeURIComponent).join("/"), {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...(init.headers || {})
+    }
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = payload.message || `GitHub API returned ${response.status}.`;
+    if (response.status === 401 || response.status === 403) throw new Error("Token ditolak. Periksa token dan izin Contents: Read and write.");
+    if (response.status === 404) return null;
+    throw new Error(message);
+  }
+  return payload;
+}
+
+async function commitGithubFile(path: string, content: string, token: string, message: string) {
+  const existing = await githubRequest(path, token);
+  return githubRequest(path, token, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message,
+      content,
+      branch: BRANCH,
+      ...(existing?.sha ? { sha: existing.sha } : {})
+    })
+  });
+}
 
 export default function GlobalNappStore({ onBack, onNotice, onInstalled }: Props) {
   const [apps, setApps] = useState<CatalogApp[]>([]);
@@ -19,7 +66,7 @@ export default function GlobalNappStore({ onBack, onNotice, onInstalled }: Props
   const [busyId, setBusyId] = useState("");
   const [showPublisher, setShowPublisher] = useState(false);
   const [packageFile, setPackageFile] = useState<File | null>(null);
-  const [uploadKey, setUploadKey] = useState("");
+  const [githubToken, setGithubToken] = useState("");
   const [publishing, setPublishing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -61,25 +108,69 @@ export default function GlobalNappStore({ onBack, onNotice, onInstalled }: Props
   }
 
   async function publish() {
-    if (!packageFile || !uploadKey.trim()) {
-      onNotice("error", "Pilih file .napp dan masukkan Developer Upload Key.");
+    if (!packageFile || !githubToken.trim()) {
+      onNotice("error", "Pilih file .napp dan masukkan GitHub Fine-grained Token.");
       return;
     }
     if (!packageFile.name.toLowerCase().endsWith(".napp")) {
       onNotice("error", "File harus berekstensi .napp.");
       return;
     }
+    if (packageFile.size > 50 * 1024 * 1024) {
+      onNotice("error", "Ukuran paket maksimal 50 MB.");
+      return;
+    }
     setPublishing(true);
     try {
-      const response = await fetch(API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/octet-stream", "X-NAPP-Upload-Key": uploadKey },
-        body: packageFile
+      const validated = await inspectNappArchive(packageFile);
+      const manifest = validated.manifest;
+      const bytes = new Uint8Array(await packageFile.arrayBuffer());
+      const digest = await crypto.subtle.digest("SHA-256", bytes);
+      const sha256 = Array.from(new Uint8Array(digest)).map((value) => value.toString(16).padStart(2, "0")).join("");
+      const packagePath = `NAPP/${manifest.id}/${manifest.version}.napp`;
+      const packageBase64 = encodeBase64(bytes);
+      await commitGithubFile(packagePath, packageBase64, githubToken.trim(), `Publish NAPP ${manifest.id} v${manifest.version}`);
+
+      const currentCatalog = await githubRequest("NAPP/catalog.json", githubToken.trim());
+      let catalog: { schemaVersion: number; updatedAt?: string | null; apps: CatalogApp[] } = { schemaVersion: 1, apps: [] };
+      if (currentCatalog?.content) {
+        const decoded = atob(String(currentCatalog.content).replace(/\s/g, ""));
+        const parsed = JSON.parse(decodeURIComponent(Array.from(decoded, (char) => "%" + char.charCodeAt(0).toString(16).padStart(2, "0")).join("")));
+        catalog = { schemaVersion: 1, apps: [], ...parsed };
+      }
+      const entry: CatalogApp = {
+        id: manifest.id,
+        name: manifest.name,
+        version: manifest.version,
+        description: manifest.description || "",
+        developer: manifest.developer || "Independent developer",
+        packagePath,
+        sha256,
+        size: packageFile.size,
+        offlineSupport: manifest.offlineSupport === true,
+        networkRequired: manifest.networkAccess === "required" || manifest.networkRequired === true,
+        networkAccess: manifest.networkAccess || (manifest.networkRequired ? "required" : "none"),
+        permissions: manifest.permissions,
+        publishedAt: new Date().toISOString()
+      };
+      catalog.apps = (catalog.apps || []).filter((item) => !(item.id === entry.id && item.version === entry.version));
+      catalog.apps.unshift(entry);
+      catalog.updatedAt = new Date().toISOString();
+      const catalogText = JSON.stringify(catalog, null, 2) + "\n";
+      const catalogBytes = new TextEncoder().encode(catalogText);
+      await githubRequest("NAPP/catalog.json", githubToken.trim(), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: `Update Global NAPP catalog: ${manifest.id}`,
+          content: encodeBase64(catalogBytes),
+          branch: BRANCH,
+          ...(currentCatalog?.sha ? { sha: currentCatalog.sha } : {})
+        })
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Upload gagal.");
-      onNotice("success", result.app.name + " v" + result.app.version + " berhasil dipublikasikan.");
+      onNotice("success", manifest.name + " v" + manifest.version + " berhasil dipublikasikan ke GitHub.");
       setPackageFile(null);
+      setGithubToken("");
       if (fileRef.current) fileRef.current.value = "";
       setShowPublisher(false);
       await loadCatalog();
@@ -93,11 +184,12 @@ export default function GlobalNappStore({ onBack, onNotice, onInstalled }: Props
     <div className="store-hero"><div><p className="eyebrow"><Globe2 size={13} /> GLOBAL APPLICATION NETWORK</p><h1>GLOBAL <em>NAPP.</em></h1><p>Discover, install, and manage applications published for NexOS.</p></div><div className="store-total"><strong>{String(apps.length).padStart(2,"0")}</strong><span>PACKAGES<br/>PUBLISHED</span></div></div>
     <div className="store-controls"><label className="search-box"><Search size={17}/><input aria-label="Search Global NAPP" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="SEARCH GLOBAL APPS"/></label><button className="build-button" onClick={() => setShowPublisher((value) => !value)}><UploadCloud size={16}/>{showPublisher ? "CLOSE PUBLISHER" : "DEVELOPER PUBLISH"}</button></div>
     {showPublisher && <div className="publisher-panel">
-      <div><span className="section-kicker">DEVELOPER CHANNEL / UPLOAD</span><h2>PUBLISH <b>PACKAGE</b></h2><p>Upload a validated .napp package. The GitHub token stays on the server; this form only sends your separate developer upload key.</p></div>
+      <div><span className="section-kicker">DEVELOPER CHANNEL / GITHUB DIRECT</span><h2>PUBLISH <b>PACKAGE</b></h2><p>Package and catalog are committed directly to the NexOS GitHub repository. Your token is held only in this page's memory and is cleared after publishing or leaving this store.</p></div>
       <input ref={fileRef} className="store-file-input" type="file" accept=".napp,application/zip" onChange={(event) => setPackageFile(event.target.files?.[0] || null)}/>
       <button className="outline-button" onClick={() => fileRef.current?.click()}><FileArchive size={15}/>{packageFile ? packageFile.name : "SELECT .NAPP FILE"}</button>
-      <label className="publisher-key"><span>DEVELOPER UPLOAD KEY</span><input type="password" autoComplete="off" value={uploadKey} onChange={(event) => setUploadKey(event.target.value)} placeholder="Enter upload key"/></label>
-      <button className="install-button" onClick={() => void publish()} disabled={publishing}><UploadCloud size={16}/>{publishing ? "PUBLISHING..." : "UPLOAD TO GLOBAL NAPP"}</button>
+      <label className="publisher-key"><span>GITHUB FINE-GRAINED TOKEN · CONTENTS READ/WRITE</span><input type="password" autoComplete="off" spellCheck={false} value={githubToken} onChange={(event) => setGithubToken(event.target.value)} placeholder="github_pat_..."/></label>
+      <button className="install-button" onClick={() => void publish()} disabled={publishing}><UploadCloud size={16}/>{publishing ? "PUBLISHING TO GITHUB..." : "PUBLISH TO GLOBAL NAPP"}</button>
+      <p className="publisher-security">TOKEN SECURITY: Use a fine-grained token restricted to this repository with Contents read/write. Never use a classic token with broad account access.</p>
     </div>}
     <div className="store-section-title"><div><span className="section-kicker">PUBLIC CATALOG / 001</span><h2>DISCOVER <b>APPS</b></h2></div><span className="app-count">{apps.length} LISTED</span></div>
     {loading ? <div className="store-empty">LOADING GLOBAL CATALOG...</div> : filtered.length === 0 ? <div className="store-empty">{apps.length ? "NO APPS MATCH YOUR SEARCH." : "NO PACKAGES PUBLISHED YET."}</div> : <div className="store-grid">{filtered.map((app) => <article className="store-card" key={app.id}>
