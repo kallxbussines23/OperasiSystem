@@ -380,3 +380,10 @@ h1 em { color: var(--red); font-style: normal; }
   .fm-publish-panel { align-items:stretch; flex-direction:column; }
   .fm-publish-panel .install-button { width:100%; }
 }
+
+
+/* Inline package actions in the connected File Manager directory */
+.fm-publish-action { min-height:34px; display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center; gap:6px; padding:0 10px; border:1px solid var(--red); background:var(--red); color:#fff; font-size:8px; font-weight:800; letter-spacing:.06em; white-space:nowrap; }
+.fm-publish-action:hover { background:transparent; color:var(--red); }
+.fm-publish-action:disabled { opacity:.45; cursor:wait; }
+@media (max-width:560px) { .fm-row { gap:7px; padding:9px 7px; } .fm-publish-action { min-height:32px; padding:0 7px; font-size:7px; } .fm-entry-open strong { max-width:100%; } }
