@@ -441,3 +441,7 @@ h1 em { color: var(--red); font-style: normal; }
  .dev-app-card h3 { font-size:20px; }
  .dev-list-head h2 { font-size:23px; }
 }
+
+/* FOUR DESTINATION WORKSPACE NAV */
+.workspace-tabs { grid-template-columns:repeat(4,minmax(0,1fr)); }
+@media(max-width:620px) { .workspace-tabs { grid-template-columns:repeat(4,minmax(0,1fr)); } }
