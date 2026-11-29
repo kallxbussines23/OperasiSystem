@@ -6,6 +6,7 @@ import { appStore } from "./storage/appStore";
 import NappBuilder from "./NappBuilder";
 import GlobalNappStore from "./GlobalNappStore";
 import FileManager from "./FileManager";
+import NotificationCenter, { sendSystemNotification } from "./NotificationCenter";
 import type { InstalledNapp } from "./napp/types";
 import "./styles.css";
 
@@ -76,7 +77,8 @@ export default function App() {
       await refreshApps();
       setSelected(installed);
       setNotice({ kind: "success", message: `${installed.name} berhasil dipasang.` });
-    } catch (error) { setNotice({ kind: "error", message: error instanceof Error ? error.message : "Paket tidak dapat dipasang." }); }
+      sendSystemNotification("Aplikasi berhasil dipasang", `${installed.name} sudah tersedia di Installed Apps.`, "success");
+    } catch (error) { const message = error instanceof Error ? error.message : "Paket tidak dapat dipasang."; setNotice({ kind: "error", message }); sendSystemNotification("Instalasi gagal", message, "error"); }
     finally { setBusy(false); if (fileInput.current) fileInput.current.value = ""; }
   }
 
@@ -90,7 +92,9 @@ export default function App() {
       setShowManager(false);
       setNotice(null);
     } catch (error) {
-      setNotice({ kind: "error", message: error instanceof Error ? error.message : "Gagal menyiapkan runtime aplikasi." });
+      const message = error instanceof Error ? error.message : "Gagal menyiapkan runtime aplikasi.";
+      setNotice({ kind: "error", message });
+      sendSystemNotification("Aplikasi tidak dapat dibuka", message, "error");
     }
   }
 
@@ -101,6 +105,7 @@ export default function App() {
       if (activeApp?.id === app.id) { setActiveApp(null); setActiveHtml(""); runtimeUrls.current.forEach(URL.revokeObjectURL); runtimeUrls.current = []; }
       await refreshApps();
       setNotice({ kind: "success", message: `${app.name} dihapus.` });
+      sendSystemNotification("Aplikasi dihapus", `${app.name} telah dihapus dari NexOS.`, "info");
     } catch (error) { setNotice({ kind: "error", message: error instanceof Error ? error.message : "Gagal menghapus aplikasi." }); }
   }
 
@@ -109,7 +114,7 @@ export default function App() {
       <header className="topbar">
         <a className="wordmark" href="#home" aria-label="NexOS home"><span>NEX</span><b>OS</b><i>CORE 01</i></a>
         <div className="topbar-status"><span className="status-dot" /> LOCAL RUNTIME <span className="status-divider" /> NAPP / 1.0</div>
-        <button className="icon-button manager-toggle" onClick={() => setShowManager((value) => !value)} aria-label="Buka pengelola aplikasi"><Settings2 size={19} /></button>
+        <div className="topbar-actions"><NotificationCenter /><button className="icon-button manager-toggle" onClick={() => setShowManager((value) => !value)} aria-label="Buka pengelola aplikasi"><Settings2 size={19} /></button></div>
       </header>
       {notice && !activeApp && <div className={`global-notice notice notice-${notice.kind}`} role="status"><span>{notice.kind === "success" ? "✓" : "!"}</span>{notice.message}<button onClick={() => setNotice(null)} aria-label="Tutup notifikasi"><X size={15} /></button></div>}
       {!activeApp && !showFileManager && <nav className="workspace-tabs" aria-label="NexOS workspace tabs">
