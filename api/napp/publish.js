@@ -1,11 +1,14 @@
 import JSZip from "jszip";
 import { createHash } from "node:crypto";
+import { cert, getApps, initializeApp } from "firebase-admin/app";
+import { getDatabase } from "firebase-admin/database";
 
 const OWNER = "kallxbussines23";
 const REPO = "OperasiSystem";
 const BRANCH = "main";
 const API_ROOT = `https://api.github.com/repos/${OWNER}/${REPO}/contents`;
 const RAW_ROOT = `https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/`;
+const DATABASE_URL = process.env.FIREBASE_DATABASE_URL || "https://nexos-5ca09-default-rtdb.asia-southeast1.firebasedatabase.app";
 
 function send(res, status, payload) { res.status(status).json(payload); }
 function sameOrigin(req) {
@@ -14,6 +17,26 @@ function sameOrigin(req) {
   try { return new URL(origin).host === host; } catch { return false; }
 }
 function safeId(value) { return typeof value === "string" && /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(value); }
+function safeVersion(value) { return typeof value === "string" && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(value); }
+function rtdb() {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT || (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64
+    ? Buffer.from(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64, "base64").toString("utf8") : "");
+  if (!raw) throw new Error("Tambahkan FIREBASE_SERVICE_ACCOUNT di Vercel Environment Variables.");
+  let serviceAccount;
+  try { serviceAccount = JSON.parse(raw); } catch { throw new Error("FIREBASE_SERVICE_ACCOUNT bukan JSON Service Account yang valid."); }
+  const app = getApps().find(item => item.name === "nexos-rtdb") ||
+    initializeApp({ credential: cert(serviceAccount), databaseURL: DATABASE_URL }, "nexos-rtdb");
+  return getDatabase(app);
+}
+async function savePackageUrl(id, version, record) {
+  if (!safeId(id) || !safeVersion(version)) throw new Error("ID atau versi package tidak valid untuk Firebase.");
+  await rtdb().ref(`nappPackages/${id}/${version}`).set({
+    url: record.url,
+    sha256: record.sha256 || null,
+    size: record.size || null,
+    updatedAt: new Date().toISOString()
+  });
+}
 async function github(path, token, options = {}) {
   const encoded = path.split("/").map(encodeURIComponent).join("/");
   const response = await fetch(`${API_ROOT}/${encoded}`, {
@@ -29,7 +52,7 @@ async function writeCatalog(file, catalog, token) {
   const bytes = Buffer.from(JSON.stringify(catalog, null, 2) + "\n", "utf8");
   return github("NAPP/catalog.json", token, {
     method: "PUT", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message: "Publish NAPP package to Vercel Blob catalog", content: bytes.toString("base64"), branch: BRANCH, ...(file?.sha ? { sha: file.sha } : {}) })
+    body: JSON.stringify({ message: "Update Global NAPP catalog metadata", content: bytes.toString("base64"), branch: BRANCH, ...(file?.sha ? { sha: file.sha } : {}) })
   });
 }
 async function validatePackage(bytes) {
@@ -40,18 +63,24 @@ async function validatePackage(bytes) {
   const manifest = JSON.parse(await manifestFile.async("string"));
   const { id, name, version, entry } = manifest || {};
   if (!safeId(id) || typeof name !== "string" || !name.trim() || name.length > 64 ||
-      typeof version !== "string" || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version) ||
-      typeof entry !== "string" || !entry.startsWith("app/") ||
+      !safeVersion(version) || typeof entry !== "string" || !entry.startsWith("app/") ||
       entry.split("/").some(part => !part || part === "." || part === "..") || !zip.file(entry)) {
     throw new Error("Manifest tidak valid: periksa id, name, version, dan entry.");
   }
   return manifest;
 }
-async function migrateLegacyPackages(file, catalog, githubToken, blobToken) {
+async function migrateLegacyPackages(catalog, githubToken, blobToken) {
   const { put } = await import("@vercel/blob");
   let migrated = 0;
   for (const app of catalog.apps) {
-    if (app.blobUrl || typeof app.packagePath !== "string" || !app.packagePath.startsWith("NAPP/") || app.packagePath.split("/").includes("..")) continue;
+    if (!safeId(app.id) || !safeVersion(app.version)) continue;
+    if (typeof app.blobUrl === "string" && app.blobUrl.startsWith("https://")) {
+      await savePackageUrl(app.id, app.version, { url: app.blobUrl, sha256: app.sha256, size: app.size });
+      delete app.blobUrl;
+      migrated++;
+      continue;
+    }
+    if (typeof app.packagePath !== "string" || !app.packagePath.startsWith("NAPP/") || app.packagePath.split("/").includes("..")) continue;
     const source = await fetch(RAW_ROOT + app.packagePath.split("/").map(encodeURIComponent).join("/"));
     if (!source.ok) throw new Error(`Paket lama ${app.id} tidak bisa dibaca untuk migrasi.`);
     const bytes = Buffer.from(await source.arrayBuffer());
@@ -60,9 +89,11 @@ async function migrateLegacyPackages(file, catalog, githubToken, blobToken) {
     const blob = await put(`napp-packages/${app.id}/${app.version}.napp`, bytes, {
       access: "public", token: blobToken, addRandomSuffix: false, allowOverwrite: true, contentType: "application/zip"
     });
-    app.blobUrl = blob.url;
-    app.sha256 = createHash("sha256").update(bytes).digest("hex");
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    await savePackageUrl(app.id, app.version, { url: blob.url, sha256, size: bytes.length });
+    app.sha256 = sha256;
     app.size = bytes.length;
+    delete app.blobUrl;
     migrated++;
   }
   return migrated;
@@ -79,12 +110,12 @@ export default async function handler(req, res) {
       const legacyDecoded = Buffer.from(String(legacyCatalogFile.content).replace(/\s/g, ""), "base64").toString("utf8");
       const legacyParsed = JSON.parse(legacyDecoded);
       const legacyCatalog = { ...legacyParsed, apps: Array.isArray(legacyParsed.apps) ? legacyParsed.apps : [] };
-      const migratedCount = await migrateLegacyPackages(legacyCatalogFile, legacyCatalog, githubToken, blobToken);
+      const migratedCount = await migrateLegacyPackages(legacyCatalog, githubToken, blobToken);
       if (migratedCount) {
         legacyCatalog.updatedAt = new Date().toISOString();
         await writeCatalog(legacyCatalogFile, legacyCatalog, githubToken);
       }
-      return send(res, 200, { ok: true, migratedLegacyPackages: migratedCount });
+      return send(res, 200, { ok: true, migratedPackageUrls: migratedCount });
     }
     const blobUrl = req.body?.blobUrl;
     if (typeof blobUrl !== "string") return send(res, 400, { error: "Public Blob URL tidak valid." });
@@ -100,12 +131,13 @@ export default async function handler(req, res) {
     const decoded = Buffer.from(String(file.content).replace(/\s/g, ""), "base64").toString("utf8");
     const parsed = JSON.parse(decoded);
     const catalog = { ...parsed, apps: Array.isArray(parsed.apps) ? parsed.apps : [] };
-    const migrated = await migrateLegacyPackages(file, catalog, githubToken, blobToken);
+    const migrated = await migrateLegacyPackages(catalog, githubToken, blobToken);
+    await savePackageUrl(manifest.id, manifest.version, { url: blobUrl, sha256: digest, size: bytes.length });
     const appData = {
       id: manifest.id, name: manifest.name.trim(), version: manifest.version,
       description: typeof manifest.description === "string" ? manifest.description.slice(0, 280) : "",
       developer: typeof manifest.developer === "string" ? manifest.developer.slice(0, 80) : "Independent developer",
-      packagePath: `napp-packages/${manifest.id}/${manifest.version}.napp`, blobUrl, sha256: digest, size: bytes.length,
+      packagePath: `napp-packages/${manifest.id}/${manifest.version}.napp`, sha256: digest, size: bytes.length,
       offlineSupport: manifest.offlineSupport === true,
       networkRequired: manifest.networkAccess === "required" || manifest.networkRequired === true,
       networkAccess: manifest.networkAccess || (manifest.networkRequired ? "required" : "none"),
@@ -115,9 +147,9 @@ export default async function handler(req, res) {
     catalog.apps.unshift(appData);
     catalog.updatedAt = new Date().toISOString();
     await writeCatalog(file, catalog, githubToken);
-    return send(res, 200, { ok: true, message: `${appData.name} v${appData.version} berhasil dipublikasikan ke Global NAPP.`, blobUrl, migratedLegacyPackages: migrated });
+    return send(res, 200, { ok: true, message: `${appData.name} v${appData.version} berhasil dipublikasikan ke Global NAPP.`, migratedPackageUrls: migrated });
   } catch (error) {
-    console.error("NAPP Blob publish failed:", error);
+    console.error("NAPP Firebase RTDB publish failed:", error);
     return send(res, 400, { error: error instanceof Error ? error.message : "Publish ke Global NAPP gagal." });
   }
 }
