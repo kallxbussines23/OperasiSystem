@@ -70,6 +70,7 @@ export default function FileManager({ onBack, onPackageReady }: { onBack: () => 
   const [path, setPath] = useState<FsDirectoryHandle[]>([]);
   const [entries, setEntries] = useState<FsEntry[]>([]);
   const [supported, setSupported] = useState(false);
+  const [permissionNeeded, setPermissionNeeded] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
 
   async function refreshStored() {
@@ -94,9 +95,19 @@ export default function FileManager({ onBack, onPackageReady }: { onBack: () => 
       try {
         const saved = await loadRoot();
         if (!saved) return;
+        // Restore the saved handle without opening the folder picker again.
+        setRoot(saved);
+        setPath([]);
         const permission = await saved.queryPermission({ mode: "readwrite" });
-        if (permission === "granted") { setRoot(saved); setPath([]); await readDirectory(saved); }
-      } catch { setError("Saved folder permission is no longer available. Reconnect the folder."); }
+        if (permission === "granted") {
+          setPermissionNeeded(false);
+          await readDirectory(saved);
+        } else {
+          // Permission may return to "prompt" after a reload. Request it on user action.
+          setPermissionNeeded(true);
+          setEntries([]);
+        }
+      } catch { setPermissionNeeded(true); setError("Saved folder handle could not be restored. You may need to reconnect it."); }
     })();
   }, []);
 
@@ -113,12 +124,27 @@ export default function FileManager({ onBack, onPackageReady }: { onBack: () => 
       if (permission !== "granted") throw new Error("Folder permission was not granted.");
       await persistRoot(handle);
       setRoot(handle); setPath([]);
+      setPermissionNeeded(false);
       await readDirectory(handle);
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === "AbortError") return;
       setError(cause instanceof Error ? cause.message : "Could not open the selected folder.");
     } finally { setBusy(false); }
   }
+  async function restoreFolderAccess() {
+    if (!root) return;
+    setBusy(true);
+    try {
+      const permission = await root.requestPermission({ mode: "readwrite" });
+      if (permission !== "granted") throw new Error("Folder permission was not granted. You can retry or choose another folder.");
+      setPermissionNeeded(false);
+      setPath([]);
+      await readDirectory(root);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not restore access to the saved folder.");
+    } finally { setBusy(false); }
+  }
+
   async function navigate(handle: FsDirectoryHandle) {
     if (current) setPath(previous => [...previous, current]);
     await readDirectory(handle);
@@ -208,8 +234,8 @@ export default function FileManager({ onBack, onPackageReady }: { onBack: () => 
     <div className="fm-top"><button className="back-button" onClick={onBack}><ArrowLeft size={17}/> INSTALLED APPS</button><span className="fm-local"><HardDrive size={14}/> USER STORAGE</span></div>
     <div className="fm-hero"><div><p className="eyebrow">SYSTEM APPLICATION / 04</p><h1>FILE <em>MANAGER.</em></h1><p>Browse and manage files in a folder you explicitly grant NexOS access to.</p></div><div className="fm-count"><strong>{entries.length.toString().padStart(2,"0")}</strong><span>ITEMS<br/>HERE</span></div></div>
     <div className="fm-storage-bar">
-      <div><span className="section-kicker">USER STORAGE ACCESS</span><strong>{root ? root.name : "NO FOLDER CONNECTED"}</strong><small>{root ? "Permission is limited to the folder selected by you." : "Choose a folder to browse its files and subfolders."}</small></div>
-      <button className="install-button" disabled={busy || !supported} onClick={() => void connectFolder()}><HardDrive size={16}/>{busy ? "CONNECTING..." : root ? "CHANGE FOLDER" : "CONNECT FOLDER"}</button>
+      <div><span className="section-kicker">USER STORAGE ACCESS</span><strong>{root ? root.name : "NO FOLDER CONNECTED"}</strong><small>{root ? permissionNeeded ? "Saved folder found. Restore access without selecting it again." : "Permission is limited to the folder selected by you." : "Choose a folder to browse its files and subfolders."}</small></div>
+      {permissionNeeded && root && <button className="install-button" disabled={busy} onClick={() => void restoreFolderAccess()}><HardDrive size={16}/>{busy ? "RESTORING..." : "RESTORE ACCESS"}</button>}<button className="install-button" disabled={busy || !supported} onClick={() => void connectFolder()}><HardDrive size={16}/>{busy ? "CONNECTING..." : root ? "CHANGE FOLDER" : "CONNECT FOLDER"}</button>
     </div>
     {!supported && <p className="fm-error">This browser does not support direct folder access. You can still import individual files below.</p>}
     {error && <p className="fm-error">{error}</p>}
