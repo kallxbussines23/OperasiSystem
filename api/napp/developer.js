@@ -50,7 +50,9 @@ export default async function handler(req,res){
   }
   if(req.method==="GET"){
    const snapshot=await owners.get(),owned=snapshot.val()||{};
-   const latest=new Map();\n   for(const app of data.apps){if(owned[key(app.id)]?.uid!==user.uid)continue;const current=latest.get(app.id);if(!current||compareVersion(app.version,current.version)>0)latest.set(app.id,app);}\n   return send(res,200,{ok:true,apps:Array.from(latest.values()).sort((a,b)=>a.name.localeCompare(b.name))});
+   const latest=new Map();
+   for(const app of data.apps){if(owned[key(app.id)]?.uid!==user.uid)continue;const current=latest.get(app.id);if(!current||compareVersion(app.version,current.version)>0)latest.set(app.id,app);}
+   return send(res,200,{ok:true,apps:Array.from(latest.values()).sort((a,b)=>a.name.localeCompare(b.name))});
   }
   const id=req.body?.id;
   if(typeof id!=="string"||!/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(id))return send(res,400,{error:"App ID tidak valid."});
