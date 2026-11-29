@@ -5,6 +5,7 @@ import { buildRuntimeDocument } from "./napp/runtime";
 import { appStore } from "./storage/appStore";
 import NappBuilder from "./NappBuilder";
 import GlobalNappStore from "./GlobalNappStore";
+import DeveloperDashboard from "./DeveloperDashboard";
 import FileManager from "./FileManager";
 import NotificationCenter, { sendSystemNotification } from "./NotificationCenter";
 import type { InstalledNapp } from "./napp/types";
@@ -21,7 +22,7 @@ export default function App() {
   const [activeApp, setActiveApp] = useState<InstalledNapp | null>(null);
   const [activeHtml, setActiveHtml] = useState("");
   const [showManager, setShowManager] = useState(false);
-  const [activeTab, setActiveTab] = useState<"build" | "store" | "installed">("installed");
+  const [activeTab, setActiveTab] = useState<"build" | "store" | "installed" | "developer">("installed");
   const [showFileManager, setShowFileManager] = useState(false);
   const [queuedGlobalPackage, setQueuedGlobalPackage] = useState<File | null>(null);
   const [iconUrls, setIconUrls] = useState<Record<string, string>>({});
@@ -122,6 +123,7 @@ export default function App() {
         <button className={activeTab === "build" ? "workspace-tab active" : "workspace-tab"} onClick={() => { setActiveTab("build"); setShowManager(false); setNotice(null); }}><Hammer size={16} /><span>NAPP BUILD</span><small>01</small></button>
         <button className={activeTab === "store" ? "workspace-tab active" : "workspace-tab"} onClick={() => { setActiveTab("store"); setShowManager(false); setNotice(null); }}><Globe2 size={16} /><span>GLOBAL STORE</span><small>02</small></button>
         <button className={activeTab === "installed" ? "workspace-tab active" : "workspace-tab"} onClick={() => { setActiveTab("installed"); setNotice(null); }}><AppWindow size={16} /><span>INSTALLED APPS</span><small>03</small></button>
+        <button className={activeTab === "developer" ? "workspace-tab active" : "workspace-tab"} onClick={() => { setActiveTab("developer"); setShowManager(false); setNotice(null); }}><Settings2 size={16} /><span>DEV DASHBOARD</span><small>04</small></button>
       </nav>}
       {activeApp ? (
         <section className="runtime-view" aria-label={`Aplikasi ${activeApp.name}`}>
@@ -135,6 +137,8 @@ export default function App() {
         <FileManager onBack={() => setShowFileManager(false)} onPackageReady={(file) => { setQueuedGlobalPackage(file); setShowFileManager(false); setActiveTab("store"); setNotice({ kind: "success", message: "Paket selesai disiapkan. Mengirim ke Global NAPP Store..." }); }} />
       ) : activeTab === "store" ? (
         <GlobalNappStore onBack={() => { setActiveTab("installed"); setNotice(null); }} onNotice={(kind, message) => { setNotice({ kind, message }); sendSystemNotification("Global Store", message, kind); }} onInstalled={() => void refreshApps()} initialPackageFile={queuedGlobalPackage} autoPublishInitialPackage onPackageConsumed={() => setQueuedGlobalPackage(null)} />
+      ) : activeTab === "developer" ? (
+        <DeveloperDashboard onBack={() => { setActiveTab("installed"); setNotice(null); }} onNotice={(kind, message) => { setNotice({ kind, message }); sendSystemNotification("Developer Dashboard", message, kind); }} />
       ) : activeTab === "build" ? (
         <NappBuilder onBack={() => { setActiveTab("installed"); setNotice(null); }} onNotice={(kind, message) => setNotice({ kind, message })} />
       ) : (
