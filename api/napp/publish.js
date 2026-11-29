@@ -2,6 +2,7 @@ import JSZip from "jszip";
 import { createHash } from "node:crypto";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getDatabase } from "firebase-admin/database";
+import { getAuth } from "firebase-admin/auth";
 
 const OWNER = "kallxbussines23";
 const REPO = "OperasiSystem";
@@ -29,6 +30,16 @@ function rtdb() {
   const app = getApps().find(item => item.name === "nexos-rtdb") ||
     initializeApp({ credential: cert(serviceAccount), databaseURL: DATABASE_URL }, "nexos-rtdb");
   return getDatabase(app);
+}
+async function verifiedDeveloper(req) {
+  const header = req.headers.authorization || "";
+  if (!header.startsWith("Bearer ")) throw new Error("Login Developer Dashboard diperlukan untuk publish.");
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT || (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 ? Buffer.from(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64, "base64").toString("utf8") : "");
+  const serviceAccount = JSON.parse(raw);
+  const app = getApps().find(item => item.name === "nexos-auth") || initializeApp({ credential: cert(serviceAccount), databaseURL: DATABASE_URL }, "nexos-auth");
+  const user = await getAuth(app).verifyIdToken(header.slice(7));
+  if (!user.email || !user.email_verified) throw new Error("Verifikasi email developer diperlukan.");
+  return user;
 }
 async function savePackageUrl(id, version, record) {
   if (!safeId(id) || !safeVersion(version)) throw new Error("ID atau versi package tidak valid untuk Firebase.");
@@ -120,6 +131,7 @@ export default async function handler(req, res) {
       }
       return send(res, 200, { ok: true, migratedPackageUrls: migratedCount });
     }
+    const developer = await verifiedDeveloper(req);
     const blobUrl = req.body?.blobUrl;
     if (typeof blobUrl !== "string") return send(res, 400, { error: "Public Blob URL tidak valid." });
     const parsedUrl = new URL(blobUrl);
@@ -134,6 +146,15 @@ export default async function handler(req, res) {
     const decoded = Buffer.from(String(file.content).replace(/\s/g, ""), "base64").toString("utf8");
     const parsed = JSON.parse(decoded);
     const catalog = { ...parsed, apps: Array.isArray(parsed.apps) ? parsed.apps : [] };
+    const db = rtdb();
+    const ownerRef = db.ref("nappOwners/" + rtdbKey(manifest.id));
+    const ownerSnapshot = await ownerRef.get();
+    if (ownerSnapshot.exists() && ownerSnapshot.val()?.uid !== developer.uid) throw new Error("App ID ini sudah dimiliki developer lain.");
+    if (!ownerSnapshot.exists() && catalog.apps.some(item => item.id === manifest.id) && developer.email?.toLowerCase() !== "kallxbussines@gmail.com") {
+      throw new Error("Package lama belum memiliki data kepemilikan. Hanya akun developer utama yang dapat mengklaim package legacy.");
+    }
+    await ownerRef.set({ uid: developer.uid, email: developer.email, claimedAt: new Date().toISOString() });
+    await db.ref("developers/" + developer.uid).update({ email: developer.email, displayName: developer.name || "NexOS Developer", updatedAt: new Date().toISOString() });
     const migrated = await migrateLegacyPackages(catalog, githubToken, blobToken);
     await savePackageUrl(manifest.id, manifest.version, { url: blobUrl, sha256: digest, size: bytes.length });
     const appData = {
@@ -146,7 +167,7 @@ export default async function handler(req, res) {
       networkAccess: manifest.networkAccess || (manifest.networkRequired ? "required" : "none"),
       permissions: Array.isArray(manifest.permissions) ? manifest.permissions : [], publishedAt: new Date().toISOString()
     };
-    catalog.apps = catalog.apps.filter(item => !(item.id === appData.id && item.version === appData.version));
+    catalog.apps = catalog.apps.filter(item => item.id !== appData.id);
     catalog.apps.unshift(appData);
     catalog.updatedAt = new Date().toISOString();
     await writeCatalog(file, catalog, githubToken);
