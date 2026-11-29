@@ -132,9 +132,9 @@ export default function App() {
           <iframe className="app-frame" title={activeApp.name} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={activeHtml} />
         </section>
       ) : showFileManager ? (
-        <FileManager onBack={() => setShowFileManager(false)} onPackageReady={(file) => { setQueuedGlobalPackage(file); setShowFileManager(false); setActiveTab("store"); setNotice({ kind: "success", message: "Paket siap. Lanjutkan publikasi melalui Global NAPP Store." }); }} />
+        <FileManager onBack={() => setShowFileManager(false)} onPackageReady={(file) => { setQueuedGlobalPackage(file); setShowFileManager(false); setActiveTab("store"); setNotice({ kind: "success", message: "Paket selesai disiapkan. Mengirim ke Global NAPP Store..." }); }} />
       ) : activeTab === "store" ? (
-        <GlobalNappStore onBack={() => { setActiveTab("installed"); setNotice(null); }} onNotice={(kind, message) => { setNotice({ kind, message }); sendSystemNotification("Global Store", message, kind); }} onInstalled={() => void refreshApps()} initialPackageFile={queuedGlobalPackage} onPackageConsumed={() => setQueuedGlobalPackage(null)} />
+        <GlobalNappStore onBack={() => { setActiveTab("installed"); setNotice(null); }} onNotice={(kind, message) => { setNotice({ kind, message }); sendSystemNotification("Global Store", message, kind); }} onInstalled={() => void refreshApps()} initialPackageFile={queuedGlobalPackage} autoPublishInitialPackage onPackageConsumed={() => setQueuedGlobalPackage(null)} />
       ) : activeTab === "build" ? (
         <NappBuilder onBack={() => { setActiveTab("installed"); setNotice(null); }} onNotice={(kind, message) => setNotice({ kind, message })} />
       ) : (
