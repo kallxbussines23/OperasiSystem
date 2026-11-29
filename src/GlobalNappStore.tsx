@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { upload } from "@vercel/blob/client";
 import { ArrowLeft, CloudDownload, FileArchive, Globe2, HardDriveDownload, PackageCheck, Search, UploadCloud } from "lucide-react";
 import { installNapp } from "./napp/installer";
+import { auth } from "./firebase";
 import { inspectNappArchive } from "./napp/archive";
 
 type CatalogApp = {
@@ -106,15 +107,19 @@ export default function GlobalNappStore({ onBack, onNotice, onInstalled, initial
     if (packageFile.size > 50 * 1024 * 1024) { onNotice("error", "Ukuran paket maksimal 50 MB."); return; }
     setPublishing(true);
     try {
+      const currentUser = auth.currentUser;
+      if (!currentUser || !currentUser.emailVerified) throw new Error("Login ke Developer Dashboard dan verifikasi email sebelum publish.");
+      const authToken = await currentUser.getIdToken(true);
       await inspectNappArchive(packageFile);
       const blob = await upload("napp-uploads/" + packageFile.name.replace(/[^a-zA-Z0-9._-]/g, "-"), packageFile, {
         access: "public",
         handleUploadUrl: "/api/napp/upload",
-        multipart: packageFile.size > 5 * 1024 * 1024
+        multipart: packageFile.size > 5 * 1024 * 1024,
+        clientPayload: authToken
       });
       const response = await fetch("/api/napp/publish", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + authToken },
         body: JSON.stringify({ blobUrl: blob.url })
       });
       const result = await response.json().catch(() => ({}));
