@@ -16,7 +16,7 @@ export default function DeveloperDashboard({onBack,onNotice}:Props){
   if(!auth.currentUser)throw new Error("Silakan login kembali.");
   const token=await auth.currentUser.getIdToken(true);
   const response=await fetch(API,{method,headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},...(body?{body:JSON.stringify(body)}:{})});
-  const raw=await response.text();let result:any={};try{result=raw?JSON.parse(raw):{};}catch{result={};}if(!response.ok){const detail=typeof result.error==="string"?result.error:raw.trim().slice(0,240);throw new Error("API HTTP "+response.status+(detail?": "+detail:" — "+response.statusText));}return result;
+  const raw=await response.text();let result:any={};try{result=raw?JSON.parse(raw):{};}catch{result={};}if(!response.ok){const detail=typeof result.error==="string"?result.error:raw.trim().slice(0,500);const log={time:new Date().toISOString(),endpoint:API,method,status:response.status,statusText:response.statusText,requestId:response.headers.get("X-NexOS-Request-Id"),response:result.diagnostic||raw.slice(0,4000)};const formatted=JSON.stringify(log,null,2);console.error("[NEXOS_DEVELOPER_DASHBOARD_DIAGNOSTIC]",log);setDiagnostic(formatted);throw new Error("API HTTP "+response.status+(detail?": "+detail:" — "+response.statusText));}setDiagnostic("");return result;
  }
  async function refresh(){if(!auth.currentUser)return;setLoading(true);try{const result=await api("GET");setApps(Array.isArray(result.apps)?result.apps:[]);}catch(e){onNotice("error",e instanceof Error?e.message:"Gagal memuat package.");}finally{setLoading(false);}}
  useEffect(()=>{if(user?.emailVerified)void refresh();else setApps([]);},[user?.uid,user?.emailVerified]);
@@ -53,6 +53,7 @@ export default function DeveloperDashboard({onBack,onNotice}:Props){
     <button className="outline-button" onClick={()=>fileRef.current?.click()}><Package size={15}/>{file?file.name:"SELECT .NAPP FILE"}</button>
     <button className="install-button" disabled={busy||!file} onClick={()=>void publish()}><CloudUpload size={16}/>{busy?"PROCESSING...":"PUBLISH PACKAGE"}</button><p className="publisher-security">Maximum 50 MB · Validated package · Stored in Vercel Blob.</p>
    </div>
+   {diagnostic&&<pre className="dev-diagnostic-log" role="alert">{diagnostic}</pre>}
    <div className="dev-list-head"><div><span className="section-kicker">OWNERSHIP / PRIVATE INVENTORY</span><h2>MY <b>APPLICATIONS</b></h2></div><button className="outline-button" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={14}/> REFRESH</button></div>
    {loading?<div className="store-empty">LOADING YOUR PACKAGES...</div>:apps.length===0?<div className="store-empty"><Boxes size={24}/> BELUM ADA PACKAGE YANG DIMILIKI AKUN INI.</div>:<div className="dev-app-grid">{apps.map(app=><article className="dev-app-card" key={app.id}><div className="dev-app-top"><Package size={20}/><span>v{app.version}</span></div><h3>{app.name}</h3><p>{app.id}</p><small>{app.size?(app.size/1024).toFixed(1)+" KB":"Package"} · {app.publishedAt?new Date(app.publishedAt).toLocaleDateString("id-ID"):"Published"}</small><button className="dev-delete" disabled={busy} onClick={()=>void remove(app)}><Trash2 size={14}/> DELETE PACKAGE</button></article>)}</div>}
   </>}
