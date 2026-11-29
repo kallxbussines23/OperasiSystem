@@ -16,7 +16,7 @@ export default function DeveloperDashboard({onBack,onNotice}:Props){
   if(!auth.currentUser)throw new Error("Silakan login kembali.");
   const token=await auth.currentUser.getIdToken(true);
   const response=await fetch(API,{method,headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},...(body?{body:JSON.stringify(body)}:{})});
-  const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||"Permintaan gagal.");return result;
+  const raw=await response.text();let result:any={};try{result=raw?JSON.parse(raw):{};}catch{result={};}if(!response.ok){const detail=typeof result.error==="string"?result.error:raw.trim().slice(0,240);throw new Error("API HTTP "+response.status+(detail?": "+detail:" — "+response.statusText));}return result;
  }
  async function refresh(){if(!auth.currentUser)return;setLoading(true);try{const result=await api("GET");setApps(Array.isArray(result.apps)?result.apps:[]);}catch(e){onNotice("error",e instanceof Error?e.message:"Gagal memuat package.");}finally{setLoading(false);}}
  useEffect(()=>{if(user?.emailVerified)void refresh();else setApps([]);},[user?.uid,user?.emailVerified]);
