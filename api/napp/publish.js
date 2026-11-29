@@ -1,0 +1,111 @@
+import JSZip from "jszip";
+import { createHash } from "node:crypto";
+
+const OWNER = "kallxbussines23";
+const REPO = "OperasiSystem";
+const BRANCH = "main";
+const API_ROOT = `https://api.github.com/repos/${OWNER}/${REPO}/contents`;
+const RAW_ROOT = `https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/`;
+
+function send(res, status, payload) { res.status(status).json(payload); }
+function sameOrigin(req) {
+  const origin = req.headers.origin, host = req.headers.host;
+  if (!origin || !host) return true;
+  try { return new URL(origin).host === host; } catch { return false; }
+}
+function safeId(value) { return typeof value === "string" && /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(value); }
+async function github(path, token, options = {}) {
+  const encoded = path.split("/").map(encodeURIComponent).join("/");
+  const response = await fetch(`${API_ROOT}/${encoded}`, {
+    ...options,
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...(options.headers || {}) }
+  });
+  if (response.status === 404) return null;
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || `GitHub API error ${response.status}`);
+  return data;
+}
+async function writeCatalog(file, catalog, token) {
+  const bytes = Buffer.from(JSON.stringify(catalog, null, 2) + "\n", "utf8");
+  return github("NAPP/catalog.json", token, {
+    method: "PUT", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message: "Publish NAPP package to Vercel Blob catalog", content: bytes.toString("base64"), branch: BRANCH, ...(file?.sha ? { sha: file.sha } : {}) })
+  });
+}
+async function validatePackage(bytes) {
+  if (!bytes.length || bytes.length > 50 * 1024 * 1024) throw new Error("Paket kosong atau melebihi batas 50 MB.");
+  const zip = await JSZip.loadAsync(bytes, { checkCRC32: true, createFolders: false });
+  const manifestFile = zip.file("manifest.json");
+  if (!manifestFile) throw new Error("manifest.json tidak ditemukan di root paket.");
+  const manifest = JSON.parse(await manifestFile.async("string"));
+  const { id, name, version, entry } = manifest || {};
+  if (!safeId(id) || typeof name !== "string" || !name.trim() || name.length > 64 ||
+      typeof version !== "string" || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version) ||
+      typeof entry !== "string" || !entry.startsWith("app/") ||
+      entry.split("/").some(part => !part || part === "." || part === "..") || !zip.file(entry)) {
+    throw new Error("Manifest tidak valid: periksa id, name, version, dan entry.");
+  }
+  return manifest;
+}
+async function migrateLegacyPackages(file, catalog, githubToken, blobToken) {
+  const { put } = await import("@vercel/blob");
+  let migrated = 0;
+  for (const app of catalog.apps) {
+    if (app.blobUrl || typeof app.packagePath !== "string" || !app.packagePath.startsWith("NAPP/") || app.packagePath.split("/").includes("..")) continue;
+    const source = await fetch(RAW_ROOT + app.packagePath.split("/").map(encodeURIComponent).join("/"));
+    if (!source.ok) throw new Error(`Paket lama ${app.id} tidak bisa dibaca untuk migrasi.`);
+    const bytes = Buffer.from(await source.arrayBuffer());
+    const manifest = await validatePackage(bytes);
+    if (manifest.id !== app.id || manifest.version !== app.version) throw new Error("Metadata paket lama tidak cocok dengan katalog.");
+    const blob = await put(`napp-packages/${app.id}/${app.version}.napp`, bytes, {
+      access: "public", token: blobToken, addRandomSuffix: false, allowOverwrite: true, contentType: "application/zip"
+    });
+    app.blobUrl = blob.url;
+    app.sha256 = createHash("sha256").update(bytes).digest("hex");
+    app.size = bytes.length;
+    migrated++;
+  }
+  if (migrated) { catalog.updatedAt = new Date().toISOString(); await writeCatalog(file, catalog, githubToken); }
+  return migrated;
+}
+export default async function handler(req, res) {
+  if (req.method !== "POST") { res.setHeader("Allow", "POST"); return send(res, 405, { error: "Method not allowed." }); }
+  if (!sameOrigin(req)) return send(res, 403, { error: "Cross-origin publishing is not allowed." });
+  const githubToken = process.env.GITHUB_TOKEN, blobToken = process.env.BLOB_READ_WRITE_TOKEN;
+  if (!githubToken || !blobToken) return send(res, 500, { error: "Tambahkan GITHUB_TOKEN dan BLOB_READ_WRITE_TOKEN di Vercel Environment Variables." });
+  try {
+    const blobUrl = req.body?.blobUrl;
+    if (typeof blobUrl !== "string") return send(res, 400, { error: "Public Blob URL tidak valid." });
+    const parsedUrl = new URL(blobUrl);
+    if (parsedUrl.protocol !== "https:" || !parsedUrl.hostname.endsWith(".public.blob.vercel-storage.com")) return send(res, 400, { error: "Paket harus berasal dari Public Vercel Blob NexOS." });
+    const response = await fetch(parsedUrl);
+    if (!response.ok) throw new Error("Paket Blob tidak dapat dibaca.");
+    const bytes = Buffer.from(await response.arrayBuffer());
+    const manifest = await validatePackage(bytes);
+    const digest = createHash("sha256").update(bytes).digest("hex");
+    const file = await github("NAPP/catalog.json", githubToken);
+    if (!file?.content) throw new Error("NAPP/catalog.json tidak ditemukan.");
+    const decoded = Buffer.from(String(file.content).replace(/\s/g, ""), "base64").toString("utf8");
+    const parsed = JSON.parse(decoded);
+    const catalog = { ...parsed, apps: Array.isArray(parsed.apps) ? parsed.apps : [] };
+    const migrated = await migrateLegacyPackages(file, catalog, githubToken, blobToken);
+    const appData = {
+      id: manifest.id, name: manifest.name.trim(), version: manifest.version,
+      description: typeof manifest.description === "string" ? manifest.description.slice(0, 280) : "",
+      developer: typeof manifest.developer === "string" ? manifest.developer.slice(0, 80) : "Independent developer",
+      packagePath: `napp-packages/${manifest.id}/${manifest.version}.napp`, blobUrl, sha256: digest, size: bytes.length,
+      offlineSupport: manifest.offlineSupport === true,
+      networkRequired: manifest.networkAccess === "required" || manifest.networkRequired === true,
+      networkAccess: manifest.networkAccess || (manifest.networkRequired ? "required" : "none"),
+      permissions: Array.isArray(manifest.permissions) ? manifest.permissions : [], publishedAt: new Date().toISOString()
+    };
+    catalog.apps = catalog.apps.filter(item => !(item.id === appData.id && item.version === appData.version));
+    catalog.apps.unshift(appData);
+    catalog.updatedAt = new Date().toISOString();
+    await writeCatalog(file, catalog, githubToken);
+    return send(res, 200, { ok: true, message: `${appData.name} v${appData.version} berhasil dipublikasikan ke Global NAPP.`, blobUrl, migratedLegacyPackages: migrated });
+  } catch (error) {
+    console.error("NAPP Blob publish failed:", error);
+    return send(res, 400, { error: error instanceof Error ? error.message : "Publish ke Global NAPP gagal." });
+  }
+}
