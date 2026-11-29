@@ -14,7 +14,6 @@ const OWNER = "kallxbussines23";
 const REPOSITORY = "OperasiSystem";
 const BRANCH = "main";
 const CATALOG_URL = `https://raw.githubusercontent.com/${OWNER}/${REPOSITORY}/${BRANCH}/NAPP/catalog.json`;
-const RAW_BASE = `https://raw.githubusercontent.com/${OWNER}/${REPOSITORY}/${BRANCH}/`;
 const RTDB_BASE = "https://nexos-5ca09-default-rtdb.asia-southeast1.firebasedatabase.app";
 // Keep this encoding in sync with api/napp/publish.js (Firebase forbids dots in keys).
 const rtdbKey = (value: string) => value.replace(/[.#$/]/g, "_").replaceAll("[", "_").replaceAll("]", "_");
@@ -33,16 +32,23 @@ export default function GlobalNappStore({ onBack, onNotice, onInstalled, initial
     setLoading(true);
     try {
       if (!initialPackageFile) {
-        try {
-          await fetch("/api/napp/publish", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ migrateOnly: true }) });
-        } catch (migrationError) {
-          console.warn("Legacy NAPP Blob migration deferred:", migrationError);
-        }
+        const migrationResponse = await fetch("/api/napp/publish", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ migrateOnly: true }) });
+        const migrationResult = await migrationResponse.json().catch(() => ({}));
+        if (!migrationResponse.ok) throw new Error(migrationResult.error || "Migrasi package lama ke Vercel Blob gagal.");
       }
       const response = await fetch(CATALOG_URL, { cache: "no-store" });
       if (!response.ok) throw new Error("Katalog Global NAPP tidak dapat dimuat.");
       const data = await response.json();
-      setApps(Array.isArray(data.apps) ? data.apps : []);
+      const catalogApps: CatalogApp[] = Array.isArray(data.apps) ? data.apps : [];
+      const compareVersions = (a: string, b: string) => {
+        const pa = a.split(/[.+-]/).slice(0, 3).map(Number);
+        const pb = b.split(/[.+-]/).slice(0, 3).map(Number);
+        for (let i = 0; i < 3; i++) { const delta = (pa[i] || 0) - (pb[i] || 0); if (delta) return delta; }
+        return a.localeCompare(b);
+      };
+      const latestById = new Map<string, CatalogApp>();
+      for (const app of catalogApps) { const current = latestById.get(app.id); if (!current || compareVersions(app.version, current.version) > 0) latestById.set(app.id, app); }
+      setApps(Array.from(latestById.values()).sort((a, b) => a.name.localeCompare(b.name)));
     } catch (error) {
       onNotice("error", error instanceof Error ? error.message : "Gagal memuat katalog.");
     } finally { setLoading(false); }
@@ -69,11 +75,17 @@ export default function GlobalNappStore({ onBack, onNotice, onInstalled, initial
   async function install(app: CatalogApp) {
     setBusyId(app.id);
     try {
-      const urlResponse = await fetch(`${RTDB_BASE}/nappPackages/${encodeURIComponent(rtdbKey(app.id))}/${encodeURIComponent(rtdbKey(app.version))}.json`, { cache: "no-store" });
-      const packageRecord = urlResponse.ok ? await urlResponse.json() : null;
-      const packageUrl = typeof packageRecord?.url === "string" ? packageRecord.url : (app.blobUrl || (RAW_BASE + app.packagePath));
+      const migrationResponse = await fetch("/api/napp/publish", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ migrateOnly: true }) });
+      const migrationResult = await migrationResponse.json().catch(() => ({}));
+      if (!migrationResponse.ok) throw new Error(migrationResult.error || "Migrasi package ke Blob gagal.");
+      const urlPath = RTDB_BASE + "/nappPackages/" + encodeURIComponent(rtdbKey(app.id)) + "/" + encodeURIComponent(rtdbKey(app.version)) + ".json";
+      const urlResponse = await fetch(urlPath, { cache: "no-store" });
+      if (!urlResponse.ok) throw new Error("Firebase RTDB gagal membaca URL package (HTTP " + urlResponse.status + ").");
+      const packageRecord = await urlResponse.json();
+      const packageUrl = typeof packageRecord?.url === "string" ? packageRecord.url : "";
+      if (!packageUrl || !packageUrl.includes(".public.blob.vercel-storage.com/")) throw new Error("URL Vercel Blob belum terdaftar untuk versi ini. Package tidak akan diambil dari GitHub.");
       const response = await fetch(packageUrl);
-      if (!response.ok) throw new Error("Paket aplikasi tidak ditemukan di repository.");
+      if (!response.ok) throw new Error("File di Vercel Blob gagal diunduh (HTTP " + response.status + ").");
       const blob = await response.blob();
       if (app.sha256) {
         const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
