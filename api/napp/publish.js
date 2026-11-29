@@ -95,6 +95,7 @@ async function migrateLegacyPackages(catalog, githubToken, blobToken) {
     await savePackageUrl(app.id, app.version, { url: blob.url, sha256, size: bytes.length });
     app.sha256 = sha256;
     app.size = bytes.length;
+    app.packagePath = `napp-packages/${app.id}/${app.version}.napp`;
     delete app.blobUrl;
     migrated++;
   }
