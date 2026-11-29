@@ -7,6 +7,7 @@ const DATABASE_URL=process.env.FIREBASE_DATABASE_URL||"https://nexos-5ca09-defau
 const OWNER="kallxbussines23",REPO="OperasiSystem",BRANCH="main";
 const API_ROOT="https://api.github.com/repos/"+OWNER+"/"+REPO+"/contents";
 const key=v=>String(v).replace(/[.#$/]/g,"_").replaceAll("[","_").replaceAll("]","_");
+function compareVersion(a,b){const x=String(a||"0").split(/[.+-]/).slice(0,3).map(Number),y=String(b||"0").split(/[.+-]/).slice(0,3).map(Number);for(let i=0;i<3;i++){const delta=(x[i]||0)-(y[i]||0);if(delta)return delta;}return String(a).localeCompare(String(b));}
 const send=(res,status,data)=>res.status(status).json(data);
 function admin(){
  const raw=process.env.FIREBASE_SERVICE_ACCOUNT||(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64?Buffer.from(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64,"base64").toString("utf8"):"");
@@ -49,7 +50,7 @@ export default async function handler(req,res){
   }
   if(req.method==="GET"){
    const snapshot=await owners.get(),owned=snapshot.val()||{};
-   return send(res,200,{ok:true,apps:data.apps.filter(app=>owned[key(app.id)]?.uid===user.uid)});
+   const latest=new Map();\n   for(const app of data.apps){if(owned[key(app.id)]?.uid!==user.uid)continue;const current=latest.get(app.id);if(!current||compareVersion(app.version,current.version)>0)latest.set(app.id,app);}\n   return send(res,200,{ok:true,apps:Array.from(latest.values()).sort((a,b)=>a.name.localeCompare(b.name))});
   }
   const id=req.body?.id;
   if(typeof id!=="string"||!/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(id))return send(res,400,{error:"App ID tidak valid."});
