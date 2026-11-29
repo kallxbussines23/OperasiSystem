@@ -18,6 +18,8 @@ function sameOrigin(req) {
 }
 function safeId(value) { return typeof value === "string" && /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(value); }
 function safeVersion(value) { return typeof value === "string" && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(value); }
+// Firebase RTDB keys cannot contain dots or other reserved path characters.
+function rtdbKey(value) { return String(value).replace(/[.#$\[\]/]/g, "_"); }
 function rtdb() {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT || (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64
     ? Buffer.from(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64, "base64").toString("utf8") : "");
@@ -30,7 +32,7 @@ function rtdb() {
 }
 async function savePackageUrl(id, version, record) {
   if (!safeId(id) || !safeVersion(version)) throw new Error("ID atau versi package tidak valid untuk Firebase.");
-  await rtdb().ref(`nappPackages/${id}/${version}`).set({
+  await rtdb().ref(`nappPackages/${rtdbKey(id)}/${rtdbKey(version)}`).set({
     url: record.url,
     sha256: record.sha256 || null,
     size: record.size || null,
