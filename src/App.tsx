@@ -22,7 +22,7 @@ export default function App() {
   const [activeHtml, setActiveHtml] = useState("");
   const [showManager, setShowManager] = useState(false);
   const [activeTab, setActiveTab] = useState<"build" | "store" | "installed">("installed");
-  const [showFileManager, setShowFileManager] = useState(false);
+  const [showFileManager, setShowFileManager] = useState(false);\n  const [queuedGlobalPackage, setQueuedGlobalPackage] = useState<File | null>(null);
   const [iconUrls, setIconUrls] = useState<Record<string, string>>({});
   const runtimeUrls = useRef<string[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -131,9 +131,9 @@ export default function App() {
           <iframe className="app-frame" title={activeApp.name} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={activeHtml} />
         </section>
       ) : showFileManager ? (
-        <FileManager onBack={() => setShowFileManager(false)} />
+        <FileManager onBack={() => setShowFileManager(false)} onPackageReady={(file) => { setQueuedGlobalPackage(file); setShowFileManager(false); setActiveTab("store"); setNotice({ kind: "success", message: "Paket siap. Lanjutkan publikasi melalui Global NAPP Store." }); }} />
       ) : activeTab === "store" ? (
-        <GlobalNappStore onBack={() => { setActiveTab("installed"); setNotice(null); }} onNotice={(kind, message) => { setNotice({ kind, message }); sendSystemNotification("Global Store", message, kind); }} onInstalled={() => void refreshApps()} />
+        <GlobalNappStore onBack={() => { setActiveTab("installed"); setNotice(null); }} onNotice={(kind, message) => { setNotice({ kind, message }); sendSystemNotification("Global Store", message, kind); }} onInstalled={() => void refreshApps()} initialPackageFile={queuedGlobalPackage} onPackageConsumed={() => setQueuedGlobalPackage(null)} />
       ) : activeTab === "build" ? (
         <NappBuilder onBack={() => { setActiveTab("installed"); setNotice(null); }} onNotice={(kind, message) => setNotice({ kind, message })} />
       ) : (
