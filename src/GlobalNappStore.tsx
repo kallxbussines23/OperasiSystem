@@ -16,6 +16,8 @@ const BRANCH = "main";
 const CATALOG_URL = `https://raw.githubusercontent.com/${OWNER}/${REPOSITORY}/${BRANCH}/NAPP/catalog.json`;
 const RAW_BASE = `https://raw.githubusercontent.com/${OWNER}/${REPOSITORY}/${BRANCH}/`;
 const RTDB_BASE = "https://nexos-5ca09-default-rtdb.asia-southeast1.firebasedatabase.app";
+// Keep this encoding in sync with api/napp/publish.js (Firebase forbids dots in keys).
+const rtdbKey = (value: string) => value.replace(/[.#$\\[\\]/]/g, "_");
 
 export default function GlobalNappStore({ onBack, onNotice, onInstalled, initialPackageFile, autoPublishInitialPackage, onPackageConsumed }: Props) {
   const [apps, setApps] = useState<CatalogApp[]>([]);
@@ -67,7 +69,7 @@ export default function GlobalNappStore({ onBack, onNotice, onInstalled, initial
   async function install(app: CatalogApp) {
     setBusyId(app.id);
     try {
-      const urlResponse = await fetch(`${RTDB_BASE}/nappPackages/${encodeURIComponent(app.id)}/${encodeURIComponent(app.version)}.json`, { cache: "no-store" });
+      const urlResponse = await fetch(`${RTDB_BASE}/nappPackages/${encodeURIComponent(rtdbKey(app.id))}/${encodeURIComponent(rtdbKey(app.version))}.json`, { cache: "no-store" });
       const packageRecord = urlResponse.ok ? await urlResponse.json() : null;
       const packageUrl = typeof packageRecord?.url === "string" ? packageRecord.url : (app.blobUrl || (RAW_BASE + app.packagePath));
       const response = await fetch(packageUrl);
