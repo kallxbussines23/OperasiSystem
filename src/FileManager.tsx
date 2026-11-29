@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Download, File, FileImage, FileText, Folder, FolderPlus, HardDrive, Search, Trash2, Upload, RefreshCw } from "lucide-react";
+import { ArrowLeft, Download, File, FileImage, FileText, Folder, FolderPlus, HardDrive, Search, Trash2, Upload, RefreshCw, Globe2, PackageCheck } from "lucide-react";
+import { buildNappPackage, readNappProjectZip } from "./napp/builder";
+import { inspectNappArchive } from "./napp/archive";
 
 type StoredFile = { id: string; name: string; type: string; size: number; modified: number; blob: Blob };
 type FsFileHandle = { kind: "file"; name: string; getFile(): Promise<File> };
@@ -58,7 +60,7 @@ async function loadRoot(): Promise<FsDirectoryHandle | null> {
 function formatSize(size: number): string { return size < 1024 ? size + " B" : size < 1048576 ? (size / 1024).toFixed(1) + " KB" : (size / 1048576).toFixed(1) + " MB"; }
 function FileGlyph({ type }: { type: string }) { return type.startsWith("image/") ? <FileImage size={21}/> : type.startsWith("text/") || type.includes("pdf") ? <FileText size={21}/> : <File size={21}/>; }
 
-export default function FileManager({ onBack }: { onBack: () => void }) {
+export default function FileManager({ onBack, onPackageReady }: { onBack: () => void; onPackageReady: (file: File) => void }) {
   const [files, setFiles] = useState<StoredFile[]>([]);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
@@ -69,6 +71,7 @@ export default function FileManager({ onBack }: { onBack: () => void }) {
   const [entries, setEntries] = useState<FsEntry[]>([]);
   const [supported, setSupported] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const nappUpload = useRef<HTMLInputElement>(null);
 
   async function refreshStored() {
     try { setFiles(await allFiles()); } catch { setError("Browser storage is unavailable."); }
@@ -151,6 +154,31 @@ export default function FileManager({ onBack }: { onBack: () => void }) {
     catch { setError("Could not create the folder. Check the folder name and permission."); }
     finally { setBusy(false); }
   }
+  async function sendPackageToGlobalStore(file: File | undefined) {
+    if (!file) return;
+    setBusy(true); setError("");
+    try {
+      let packageFile: File;
+      if (file.name.toLowerCase().endsWith(".zip")) {
+        const project = await readNappProjectZip(file);
+        const output = await buildNappPackage(project);
+        packageFile = new File([output.blob], output.fileName, { type: "application/zip" });
+        if (output.warnings.length) setError("Build selesai dengan " + output.warnings.length + " peringatan. Paket diteruskan ke Global NAPP Store.");
+      } else if (file.name.toLowerCase().endsWith(".napp")) {
+        await inspectNappArchive(file);
+        packageFile = file;
+      } else {
+        throw new Error("Pilih project .zip atau paket .napp.");
+      }
+      onPackageReady(packageFile);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Build atau validasi paket gagal.");
+    } finally {
+      setBusy(false);
+      if (nappUpload.current) nappUpload.current.value = "";
+    }
+  }
+
   async function upload(list: FileList | null) {
     if (!list?.length) return;
     setBusy(true);
@@ -181,6 +209,12 @@ export default function FileManager({ onBack }: { onBack: () => void }) {
       <div className="fm-breadcrumb"><button onClick={() => { setPath([]); void readDirectory(root); }}>{root.name}</button>{path.map((folder,index)=><span key={index}> / {folder.name}</span>)}{current && current !== root && <span> / {current.name}</span>}</div>
       <div className="fm-section"><div><span className="section-kicker">CONNECTED DIRECTORY</span><h2>FOLDER <b>CONTENTS</b></h2></div><span className="app-count">{entries.length} ITEMS</span></div>
       {visible.length ? <div className="fm-list">{visible.map(entry=><article className="fm-row" key={entry.name}><span className="fm-file-icon">{entry.handle.kind === "directory" ? <Folder size={21}/> : <FileGlyph type={(entry.handle as FsFileHandle).name.split(".").pop()?.toLowerCase() === "pdf" ? "application/pdf" : ""}/>}</span><button className="fm-entry-open" onClick={() => entry.handle.kind === "directory" ? void navigate(entry.handle) : void downloadHandle(entry.handle as FsFileHandle)}><strong>{entry.name}</strong><small>{entry.handle.kind === "directory" ? "FOLDER · OPEN" : "FILE · DOWNLOAD"}</small></button><button className="fm-action danger" onClick={() => void deleteEntry(entry)} aria-label={"Delete "+entry.name}><Trash2 size={16}/></button></article>)}</div> : <div className="fm-empty"><Folder size={31}/><strong>{query ? "NO MATCHING ITEMS" : "THIS FOLDER IS EMPTY"}</strong><span>{query ? "Try another search term." : "Create a folder or add files from your device."}</span></div>}</>}
+    <div className="fm-section fm-import-heading"><div><span className="section-kicker">NAPP TOOLCHAIN / GLOBAL CHANNEL</span><h2>BUILD & <b>PUBLISH NAPP</b></h2></div><PackageCheck size={22}/></div>
+    <div className="fm-publish-panel">
+      <div><strong>UPLOAD PROJECT ZIP OR .NAPP</strong><p>ZIP project akan otomatis di-build menjadi .napp. Paket .napp yang sudah jadi langsung divalidasi. Keduanya diteruskan ke Global NAPP Store untuk dipublikasikan.</p></div>
+      <button className="install-button" disabled={busy} onClick={() => nappUpload.current?.click()}><Globe2 size={16}/>{busy ? "BUILDING PACKAGE..." : "UPLOAD TO GLOBAL NAPP"}</button>
+      <input ref={nappUpload} className="file-input" type="file" accept=".zip,.napp,application/zip" onChange={event => void sendPackageToGlobalStore(event.target.files?.[0])}/>
+    </div>
     <div className="fm-section fm-import-heading"><div><span className="section-kicker">BROWSER-LOCAL FALLBACK</span><h2>IMPORTED <b>FILES</b></h2></div><span className="app-count">{files.length} FILES</span></div>
     <div className="fm-actions"><label className="search-box"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="SEARCH IMPORTED FILES"/></label><button className="install-button" disabled={busy} onClick={()=>picker.current?.click()}><Upload size={16}/>{busy ? "SAVING..." : "IMPORT FILES"}</button><input ref={picker} className="file-input" type="file" multiple onChange={e=>void upload(e.target.files)}/></div>
     {visibleStored.length ? <div className="fm-list">{visibleStored.map(file=><article className="fm-row" key={file.id}><span className="fm-file-icon"><FileGlyph type={file.type}/></span><div className="fm-file-info"><strong>{file.name}</strong><small>{formatSize(file.size)} · {new Date(file.modified).toLocaleDateString()}</small></div><button className="fm-action" onClick={()=>void downloadStored(file)} aria-label={"Download "+file.name}><Download size={17}/></button><button className="fm-action danger" onClick={()=>void removeStored(file)} aria-label={"Delete "+file.name}><Trash2 size={17}/></button></article>)}</div> : <div className="fm-empty"><File size={27}/><strong>NO IMPORTED FILES</strong><span>Imported files are stored separately in this browser profile.</span></div>}
