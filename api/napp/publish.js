@@ -76,7 +76,7 @@ export default async function handler(req, res) {
     if (req.body?.migrateOnly === true) {
       const legacyCatalogFile = await github("NAPP/catalog.json", githubToken);
       if (!legacyCatalogFile?.content) throw new Error("NAPP/catalog.json tidak ditemukan.");
-      const legacyDecoded = Buffer.from(String(legacyCatalogFile.content).replace(/\\s/g, ""), "base64").toString("utf8");
+      const legacyDecoded = Buffer.from(String(legacyCatalogFile.content).replace(/\s/g, ""), "base64").toString("utf8");
       const legacyParsed = JSON.parse(legacyDecoded);
       const legacyCatalog = { ...legacyParsed, apps: Array.isArray(legacyParsed.apps) ? legacyParsed.apps : [] };
       const migratedCount = await migrateLegacyPackages(legacyCatalogFile, legacyCatalog, githubToken, blobToken);
