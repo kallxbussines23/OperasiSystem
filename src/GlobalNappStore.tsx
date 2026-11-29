@@ -17,7 +17,7 @@ const CATALOG_URL = `https://raw.githubusercontent.com/${OWNER}/${REPOSITORY}/${
 const RAW_BASE = `https://raw.githubusercontent.com/${OWNER}/${REPOSITORY}/${BRANCH}/`;
 const RTDB_BASE = "https://nexos-5ca09-default-rtdb.asia-southeast1.firebasedatabase.app";
 // Keep this encoding in sync with api/napp/publish.js (Firebase forbids dots in keys).
-const rtdbKey = (value: string) => value.replace(/[.#$\\[\\]/]/g, "_");
+const rtdbKey = (value: string) => value.replace(/[.#$/]/g, "_").replaceAll("[", "_").replaceAll("]", "_");
 
 export default function GlobalNappStore({ onBack, onNotice, onInstalled, initialPackageFile, autoPublishInitialPackage, onPackageConsumed }: Props) {
   const [apps, setApps] = useState<CatalogApp[]>([]);
