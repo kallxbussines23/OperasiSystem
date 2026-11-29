@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Download, File as FileIcon, FileImage, FileText, Folder, FolderPlus, HardDrive, Search, Trash2, Upload, RefreshCw, Globe2, PackageCheck } from "lucide-react";
+import { ArrowLeft, Download, File as FileIcon, FileImage, FileText, Folder, FolderPlus, HardDrive, Search, Trash2, Upload, RefreshCw } from "lucide-react";
 import { buildNappPackage, readNappProjectZip } from "./napp/builder";
 import { inspectNappArchive } from "./napp/archive";
 
