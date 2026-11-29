@@ -8,14 +8,14 @@ type CatalogApp = {
   packagePath: string; sha256?: string; size?: number; offlineSupport?: boolean;
   networkRequired?: boolean; networkAccess?: "none" | "optional" | "required"; permissions?: string[]; publishedAt?: string;
 };
-type Props = { onBack: () => void; onNotice: (kind: "success" | "error", message: string) => void; onInstalled: () => void; };
+type Props = { onBack: () => void; onNotice: (kind: "success" | "error", message: string) => void; onInstalled: () => void; initialPackageFile?: File | null; onPackageConsumed?: () => void; };
 const OWNER = "kallxbussines23";
 const REPOSITORY = "OperasiSystem";
 const BRANCH = "main";
 const CATALOG_URL = `https://raw.githubusercontent.com/${OWNER}/${REPOSITORY}/${BRANCH}/NAPP/catalog.json`;
 const RAW_BASE = `https://raw.githubusercontent.com/${OWNER}/${REPOSITORY}/${BRANCH}/`;
 
-export default function GlobalNappStore({ onBack, onNotice, onInstalled }: Props) {
+export default function GlobalNappStore({ onBack, onNotice, onInstalled, initialPackageFile, onPackageConsumed }: Props) {
   const [apps, setApps] = useState<CatalogApp[]>([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -37,6 +37,11 @@ export default function GlobalNappStore({ onBack, onNotice, onInstalled }: Props
     } finally { setLoading(false); }
   }
   useEffect(() => { void loadCatalog(); }, []);
+  useEffect(() => {
+    if (!initialPackageFile) return;
+    setPackageFile(initialPackageFile);
+    setShowPublisher(true);
+  }, [initialPackageFile]);
 
   const filtered = apps.filter((app) => {
     const term = query.trim().toLowerCase();
