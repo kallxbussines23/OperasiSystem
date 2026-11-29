@@ -71,7 +71,6 @@ export default function FileManager({ onBack, onPackageReady }: { onBack: () => 
   const [entries, setEntries] = useState<FsEntry[]>([]);
   const [supported, setSupported] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
-  const nappUpload = useRef<HTMLInputElement>(null);
 
   async function refreshStored() {
     try { setFiles(await allFiles()); } catch { setError("Browser storage is unavailable."); }
@@ -175,7 +174,16 @@ export default function FileManager({ onBack, onPackageReady }: { onBack: () => 
       setError(cause instanceof Error ? cause.message : "Build atau validasi paket gagal.");
     } finally {
       setBusy(false);
-      if (nappUpload.current) nappUpload.current.value = "";
+    }
+  }
+
+  async function publishDirectoryPackage(entry: FsEntry) {
+    if (entry.handle.kind !== "file") return;
+    try {
+      const file = await entry.handle.getFile();
+      await sendPackageToGlobalStore(file);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not read this package.");
     }
   }
 
@@ -208,13 +216,7 @@ export default function FileManager({ onBack, onPackageReady }: { onBack: () => 
     {root && <><div className="fm-actions"><label className="search-box"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="SEARCH CURRENT FOLDER"/></label><button className="outline-button fm-folder-create" disabled={busy || !current} onClick={() => void createFolder()}><FolderPlus size={15}/> NEW FOLDER</button><button className="fm-action" disabled={busy || path.length === 0} onClick={() => void goUp()} aria-label="Go to parent folder"><ArrowLeft size={17}/></button><button className="fm-action" disabled={busy || !current} onClick={() => current && void readDirectory(current)} aria-label="Refresh folder"><RefreshCw size={16}/></button></div>
       <div className="fm-breadcrumb"><button onClick={() => { setPath([]); void readDirectory(root); }}>{root.name}</button>{path.map((folder,index)=><span key={index}> / {folder.name}</span>)}{current && current !== root && <span> / {current.name}</span>}</div>
       <div className="fm-section"><div><span className="section-kicker">CONNECTED DIRECTORY</span><h2>FOLDER <b>CONTENTS</b></h2></div><span className="app-count">{entries.length} ITEMS</span></div>
-      {visible.length ? <div className="fm-list">{visible.map(entry=><article className="fm-row" key={entry.name}><span className="fm-file-icon">{entry.handle.kind === "directory" ? <Folder size={21}/> : <FileGlyph type={(entry.handle as FsFileHandle).name.split(".").pop()?.toLowerCase() === "pdf" ? "application/pdf" : ""}/>}</span><button className="fm-entry-open" onClick={() => entry.handle.kind === "directory" ? void navigate(entry.handle) : void downloadHandle(entry.handle as FsFileHandle)}><strong>{entry.name}</strong><small>{entry.handle.kind === "directory" ? "FOLDER · OPEN" : "FILE · DOWNLOAD"}</small></button><button className="fm-action danger" onClick={() => void deleteEntry(entry)} aria-label={"Delete "+entry.name}><Trash2 size={16}/></button></article>)}</div> : <div className="fm-empty"><Folder size={31}/><strong>{query ? "NO MATCHING ITEMS" : "THIS FOLDER IS EMPTY"}</strong><span>{query ? "Try another search term." : "Create a folder or add files from your device."}</span></div>}</>}
-    <div className="fm-section fm-import-heading"><div><span className="section-kicker">NAPP TOOLCHAIN / GLOBAL CHANNEL</span><h2>BUILD & <b>PUBLISH NAPP</b></h2></div><PackageCheck size={22}/></div>
-    <div className="fm-publish-panel">
-      <div><strong>UPLOAD PROJECT ZIP OR .NAPP</strong><p>ZIP project akan otomatis di-build menjadi .napp. Paket .napp yang sudah jadi langsung divalidasi. Keduanya diteruskan ke Global NAPP Store untuk dipublikasikan.</p></div>
-      <button className="install-button" disabled={busy} onClick={() => nappUpload.current?.click()}><Globe2 size={16}/>{busy ? "BUILDING PACKAGE..." : "UPLOAD TO GLOBAL NAPP"}</button>
-      <input ref={nappUpload} className="file-input" type="file" accept=".zip,.napp,application/zip" onChange={event => void sendPackageToGlobalStore(event.target.files?.[0])}/>
-    </div>
+      {visible.length ? <div className="fm-list">{visible.map(entry=><article className="fm-row" key={entry.name}><span className="fm-file-icon">{entry.handle.kind === "directory" ? <Folder size={21}/> : <FileGlyph type={(entry.handle as FsFileHandle).name.split(".").pop()?.toLowerCase() === "pdf" ? "application/pdf" : ""}/>}</span><button className="fm-entry-open" onClick={() => entry.handle.kind === "directory" ? void navigate(entry.handle) : void downloadHandle(entry.handle as FsFileHandle)}><strong>{entry.name}</strong><small>{entry.handle.kind === "directory" ? "FOLDER · OPEN" : "FILE · DOWNLOAD"}</small></button>{entry.handle.kind === "file" && /\\.(zip|napp)$/i.test(entry.name) && <button className="fm-publish-action" disabled={busy} onClick={() => void publishDirectoryPackage(entry)}><Upload size={14}/>{busy ? "BUILDING..." : entry.name.toLowerCase().endsWith(".zip") ? "BUILD & PUBLISH" : "PUBLISH"}</button>}<button className="fm-action danger" onClick={() => void deleteEntry(entry)} aria-label={"Delete "+entry.name}><Trash2 size={16}/></button></article>)}</div> : <div className="fm-empty"><Folder size={31}/><strong>{query ? "NO MATCHING ITEMS" : "THIS FOLDER IS EMPTY"}</strong><span>{query ? "Try another search term." : "Create a folder or add files from your device."}</span></div>}</>}
     <div className="fm-section fm-import-heading"><div><span className="section-kicker">BROWSER-LOCAL FALLBACK</span><h2>IMPORTED <b>FILES</b></h2></div><span className="app-count">{files.length} FILES</span></div>
     <div className="fm-actions"><label className="search-box"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="SEARCH IMPORTED FILES"/></label><button className="install-button" disabled={busy} onClick={()=>picker.current?.click()}><Upload size={16}/>{busy ? "SAVING..." : "IMPORT FILES"}</button><input ref={picker} className="file-input" type="file" multiple onChange={e=>void upload(e.target.files)}/></div>
     {visibleStored.length ? <div className="fm-list">{visibleStored.map(file=><article className="fm-row" key={file.id}><span className="fm-file-icon"><FileGlyph type={file.type}/></span><div className="fm-file-info"><strong>{file.name}</strong><small>{formatSize(file.size)} · {new Date(file.modified).toLocaleDateString()}</small></div><button className="fm-action" onClick={()=>void downloadStored(file)} aria-label={"Download "+file.name}><Download size={17}/></button><button className="fm-action danger" onClick={()=>void removeStored(file)} aria-label={"Delete "+file.name}><Trash2 size={17}/></button></article>)}</div> : <div className="fm-empty"><FileIcon size={27}/><strong>NO IMPORTED FILES</strong><span>Imported files are stored separately in this browser profile.</span></div>}
