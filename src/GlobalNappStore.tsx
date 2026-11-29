@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { upload } from "@vercel/blob/client";
 import { ArrowLeft, CloudDownload, FileArchive, Globe2, HardDriveDownload, PackageCheck, Search, UploadCloud } from "lucide-react";
 import { installNapp } from "./napp/installer";
 import { inspectNappArchive } from "./napp/archive";
@@ -58,7 +59,7 @@ export default function GlobalNappStore({ onBack, onNotice, onInstalled, initial
   async function install(app: CatalogApp) {
     setBusyId(app.id);
     try {
-      const response = await fetch(RAW_BASE + app.packagePath);
+      const response = await fetch(app.blobUrl || (RAW_BASE + app.packagePath));
       if (!response.ok) throw new Error("Paket aplikasi tidak ditemukan di repository.");
       const blob = await response.blob();
       if (app.sha256) {
@@ -77,13 +78,22 @@ export default function GlobalNappStore({ onBack, onNotice, onInstalled, initial
   async function publish() {
     if (!packageFile) { onNotice("error", "Pilih file .napp terlebih dahulu."); return; }
     if (!packageFile.name.toLowerCase().endsWith(".napp")) { onNotice("error", "File harus berekstensi .napp."); return; }
-    if (packageFile.size > 3 * 1024 * 1024) { onNotice("error", "Ukuran paket maksimal 3 MB melalui Vercel Functions."); return; }
+    if (packageFile.size > 50 * 1024 * 1024) { onNotice("error", "Ukuran paket maksimal 50 MB."); return; }
     setPublishing(true);
     try {
       await inspectNappArchive(packageFile);
-      const response = await fetch("/api/napp/upload", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: packageFile });
+      const blob = await upload("napp-uploads/" + packageFile.name.replace(/[^a-zA-Z0-9._-]/g, "-"), packageFile, {
+        access: "public",
+        handleUploadUrl: "/api/napp/upload",
+        multipart: packageFile.size > 5 * 1024 * 1024
+      });
+      const response = await fetch("/api/napp/publish", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ blobUrl: blob.url })
+      });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || "Upload ke Global NAPP gagal.");
+      if (!response.ok) throw new Error(result.error || "Publish ke Global NAPP gagal.");
       onNotice("success", result.message || "Paket berhasil dipublikasikan ke Global NAPP.");
       setPackageFile(null);
       if (fileRef.current) fileRef.current.value = "";
@@ -103,7 +113,7 @@ export default function GlobalNappStore({ onBack, onNotice, onInstalled, initial
       <input ref={fileRef} className="store-file-input" type="file" accept=".napp,application/zip" onChange={(event) => setPackageFile(event.target.files?.[0] || null)}/>
       <button className="outline-button" onClick={() => fileRef.current?.click()}><FileArchive size={15}/>{packageFile ? packageFile.name : "SELECT .NAPP FILE"}</button>
       <button className="install-button" onClick={() => void publish()} disabled={publishing}><UploadCloud size={16}/>{publishing ? "UPLOADING PACKAGE..." : "PUBLISH TO GLOBAL NAPP"}</button>
-      <p className="publisher-security">Uploads are validated by the NexOS server. Package size limit: 3 MB.</p>
+      <p className="publisher-security">Uploads are validated by the NexOS server. Maximum package size: 50 MB. Uploads go directly to public Vercel Blob.</p>
     </div>}
     <div className="store-section-title"><div><span className="section-kicker">PUBLIC CATALOG / 001</span><h2>DISCOVER <b>APPS</b></h2></div><span className="app-count">{apps.length} LISTED</span></div>
     {loading ? <div className="store-empty">LOADING GLOBAL CATALOG...</div> : filtered.length === 0 ? <div className="store-empty">{apps.length ? "NO APPS MATCH YOUR SEARCH." : "NO PACKAGES PUBLISHED YET."}</div> : <div className="store-grid">{filtered.map((app) => <article className="store-card" key={app.id}>
