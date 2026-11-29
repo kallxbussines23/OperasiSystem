@@ -65,7 +65,6 @@ async function migrateLegacyPackages(file, catalog, githubToken, blobToken) {
     app.size = bytes.length;
     migrated++;
   }
-  if (migrated) { catalog.updatedAt = new Date().toISOString(); await writeCatalog(file, catalog, githubToken); }
   return migrated;
 }
 export default async function handler(req, res) {
