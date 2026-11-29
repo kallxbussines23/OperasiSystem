@@ -6,7 +6,7 @@ import { inspectNappArchive } from "./napp/archive";
 
 type CatalogApp = {
   id: string; name: string; version: string; description?: string; developer?: string;
-  packagePath: string; sha256?: string; size?: number; offlineSupport?: boolean;
+  packagePath: string; blobUrl?: string; sha256?: string; size?: number; offlineSupport?: boolean;
   networkRequired?: boolean; networkAccess?: "none" | "optional" | "required"; permissions?: string[]; publishedAt?: string;
 };
 type Props = { onBack: () => void; onNotice: (kind: "success" | "error", message: string) => void; onInstalled: () => void; initialPackageFile?: File | null; autoPublishInitialPackage?: boolean; onPackageConsumed?: () => void; };
