@@ -16,7 +16,8 @@
     "jszip": "^3.10.1",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "@vercel/blob": "^2.0.0"
   },
   "devDependencies": {
     "@types/jszip": "^3.4.0",
