@@ -6,7 +6,7 @@ const OWNER_EMAIL="kallxbussines@gmail.com";
 const DATABASE_URL=process.env.FIREBASE_DATABASE_URL||"https://nexos-5ca09-default-rtdb.asia-southeast1.firebasedatabase.app";
 const OWNER="kallxbussines23",REPO="OperasiSystem",BRANCH="main";
 const API_ROOT="https://api.github.com/repos/"+OWNER+"/"+REPO+"/contents";
-const key=v=>String(v).replace(/[.#$\\[\\]/]/g,"_");
+const key=v=>String(v).replace(/[.#$/]/g,"_").replaceAll("[","_").replaceAll("]","_");
 const send=(res,status,data)=>res.status(status).json(data);
 function admin(){
  const raw=process.env.FIREBASE_SERVICE_ACCOUNT||(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64?Buffer.from(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64,"base64").toString("utf8"):"");
