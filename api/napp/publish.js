@@ -73,6 +73,19 @@ export default async function handler(req, res) {
   const githubToken = process.env.GITHUB_TOKEN, blobToken = process.env.BLOB_READ_WRITE_TOKEN;
   if (!githubToken || !blobToken) return send(res, 500, { error: "Tambahkan GITHUB_TOKEN dan BLOB_READ_WRITE_TOKEN di Vercel Environment Variables." });
   try {
+    if (req.body?.migrateOnly === true) {
+      const legacyCatalogFile = await github("NAPP/catalog.json", githubToken);
+      if (!legacyCatalogFile?.content) throw new Error("NAPP/catalog.json tidak ditemukan.");
+      const legacyDecoded = Buffer.from(String(legacyCatalogFile.content).replace(/\\s/g, ""), "base64").toString("utf8");
+      const legacyParsed = JSON.parse(legacyDecoded);
+      const legacyCatalog = { ...legacyParsed, apps: Array.isArray(legacyParsed.apps) ? legacyParsed.apps : [] };
+      const migratedCount = await migrateLegacyPackages(legacyCatalogFile, legacyCatalog, githubToken, blobToken);
+      if (migratedCount) {
+        legacyCatalog.updatedAt = new Date().toISOString();
+        await writeCatalog(legacyCatalogFile, legacyCatalog, githubToken);
+      }
+      return send(res, 200, { ok: true, migratedLegacyPackages: migratedCount });
+    }
     const blobUrl = req.body?.blobUrl;
     if (typeof blobUrl !== "string") return send(res, 400, { error: "Public Blob URL tidak valid." });
     const parsedUrl = new URL(blobUrl);
