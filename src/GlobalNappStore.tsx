@@ -29,10 +29,12 @@ export default function GlobalNappStore({ onBack, onNotice, onInstalled, initial
   async function loadCatalog() {
     setLoading(true);
     try {
-      try {
-        await fetch("/api/napp/publish", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ migrateOnly: true }) });
-      } catch (migrationError) {
-        console.warn("Legacy NAPP Blob migration deferred:", migrationError);
+      if (!initialPackageFile) {
+        try {
+          await fetch("/api/napp/publish", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ migrateOnly: true }) });
+        } catch (migrationError) {
+          console.warn("Legacy NAPP Blob migration deferred:", migrationError);
+        }
       }
       const response = await fetch(CATALOG_URL, { cache: "no-store" });
       if (!response.ok) throw new Error("Katalog Global NAPP tidak dapat dimuat.");
