@@ -1,4 +1,6 @@
 import { handleUpload } from "@vercel/blob/client";
+import { cert, getApps, initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
 
 export const config = { api: { bodyParser: true } };
 
@@ -26,7 +28,13 @@ export default async function handler(req, res) {
     const result = await handleUpload({
       body: req.body,
       request: req,
-      onBeforeGenerateToken: async (pathname) => {
+      onBeforeGenerateToken: async (pathname, clientPayload) => {
+        const raw = process.env.FIREBASE_SERVICE_ACCOUNT || (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 ? Buffer.from(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64, "base64").toString("utf8") : "");
+        if (!raw || typeof clientPayload !== "string") throw new Error("Login Developer Dashboard diperlukan untuk upload.");
+        const serviceAccount = JSON.parse(raw);
+        const app = getApps().find(item => item.name === "nexos-upload-auth") || initializeApp({ credential: cert(serviceAccount) }, "nexos-upload-auth");
+        const user = await getAuth(app).verifyIdToken(clientPayload);
+        if (!user.email || !user.email_verified) throw new Error("Verifikasi email developer diperlukan.");
         if (typeof pathname !== "string" || !pathname.startsWith("napp-uploads/") || pathname.includes("..")) {
           throw new Error("Invalid NAPP upload path.");
         }
