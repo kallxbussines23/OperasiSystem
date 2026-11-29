@@ -38,10 +38,16 @@ async function saveCatalog(file,data,token){
  await github("NAPP/catalog.json",token,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:"Manage NexOS developer package catalog",content,branch:BRANCH,sha:file.sha})});
 }
 export default async function handler(req,res){
+ const requestId="nexos-"+Date.now()+"-"+Math.random().toString(36).slice(2,8);
+ let stage="request:init";
+ res.setHeader("X-NexOS-Request-Id",requestId);
  if(!["GET","DELETE"].includes(req.method)){res.setHeader("Allow","GET, DELETE");return send(res,405,{error:"Method not allowed."});}
  try{
-  const user=await userFrom(req),{db}=admin(),token=process.env.GITHUB_TOKEN;if(!token)throw new Error("GITHUB_TOKEN belum tersedia.");
-  const loaded=await loadCatalog(token),file=loaded.file,data=loaded.data,owners=db.ref("nappOwners");
+  stage="auth:verify-token";const user=await userFrom(req);
+  stage="firebase:initialize-admin";const {db}=admin();
+  stage="config:github-token";const token=process.env.GITHUB_TOKEN;if(!token)throw new Error("GITHUB_TOKEN belum tersedia.");
+  stage="github:load-catalog";const loaded=await loadCatalog(token),file=loaded.file,data=loaded.data,owners=db.ref("nappOwners");
+  stage="firebase:claim-legacy-ownership";
   if(user.email.toLowerCase()===OWNER_EMAIL){
    const updates={};
    for(const app of data.apps){if(!app?.id)continue;const snap=await owners.child(key(app.id)).get();if(!snap.exists())updates[key(app.id)]={uid:user.uid,email:user.email,claimedAt:new Date().toISOString()};}
@@ -49,19 +55,27 @@ export default async function handler(req,res){
    await db.ref("developers/"+user.uid).update({email:user.email,displayName:user.name||"NexOS Developer",updatedAt:new Date().toISOString()});
   }
   if(req.method==="GET"){
-   const snapshot=await owners.get(),owned=snapshot.val()||{};
+   stage="firebase:read-ownership-list";const snapshot=await owners.get(),owned=snapshot.val()||{};
    const latest=new Map();
    for(const app of data.apps){if(owned[key(app.id)]?.uid!==user.uid)continue;const current=latest.get(app.id);if(!current||compareVersion(app.version,current.version)>0)latest.set(app.id,app);}
    return send(res,200,{ok:true,apps:Array.from(latest.values()).sort((a,b)=>a.name.localeCompare(b.name))});
   }
-  const id=req.body?.id;
+  stage="delete:validate-app-id";const id=req.body?.id;
   if(typeof id!=="string"||!/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(id))return send(res,400,{error:"App ID tidak valid."});
-  const owner=await owners.child(key(id)).get();if(!owner.exists()||owner.val()?.uid!==user.uid)return send(res,403,{error:"Akun ini bukan pemilik package tersebut."});
-  const record=await db.ref("nappPackages/"+key(id)).get();
+  stage="delete:verify-owner";const owner=await owners.child(key(id)).get();if(!owner.exists()||owner.val()?.uid!==user.uid)return send(res,403,{error:"Akun ini bukan pemilik package tersebut."});
+  stage="delete:read-blob-records";const record=await db.ref("nappPackages/"+key(id)).get();
   const urls=Object.values(record.val()||{}).map(item=>item?.url).filter(url=>typeof url==="string"&&url.includes(".public.blob.vercel-storage.com/"));
-  for(const url of urls)await del(url,{token:process.env.BLOB_READ_WRITE_TOKEN});
-  data.apps=data.apps.filter(app=>app.id!==id);await saveCatalog(file,data,token);
-  await db.ref("nappPackages/"+key(id)).remove();await owners.child(key(id)).remove();
+  stage="delete:remove-blob";for(const url of urls)await del(url,{token:process.env.BLOB_READ_WRITE_TOKEN});
+  stage="delete:save-catalog";data.apps=data.apps.filter(app=>app.id!==id);await saveCatalog(file,data,token);
+  stage="delete:remove-database-records";await db.ref("nappPackages/"+key(id)).remove();await owners.child(key(id)).remove();
   return send(res,200,{ok:true,message:"Package dihapus dari katalog dan penyimpanan Blob."});
- }catch(error){console.error("NAPP developer API:",error);return send(res,401,{error:error instanceof Error?error.message:"Developer request gagal."});}
+ }catch(error){
+  const err=error instanceof Error?error:new Error(String(error));
+  const code=String(error&&error.code||"");
+  const authFailure=stage.startsWith("auth:")||/auth|token|credential|permission-denied|unauthorized/i.test(code+" "+err.message);
+  const status=authFailure?401:500;
+  const diagnostic={requestId,stage,method:req.method,status,errorName:err.name,errorCode:code||null,message:err.message,stack:err.stack||null,time:new Date().toISOString(),environment:{firebaseServiceAccount:!!(process.env.FIREBASE_SERVICE_ACCOUNT||process.env.FIREBASE_SERVICE_ACCOUNT_BASE64),githubToken:!!process.env.GITHUB_TOKEN,blobToken:!!process.env.BLOB_READ_WRITE_TOKEN,firebaseDatabaseUrl:!!process.env.FIREBASE_DATABASE_URL}};
+  console.error("[NEXOS_DEVELOPER_API_DIAGNOSTIC]",JSON.stringify(diagnostic));
+  return send(res,status,{error:err.message||"Developer request gagal.",diagnostic});
+ }
 }
