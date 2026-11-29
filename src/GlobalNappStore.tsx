@@ -8,14 +8,14 @@ type CatalogApp = {
   packagePath: string; sha256?: string; size?: number; offlineSupport?: boolean;
   networkRequired?: boolean; networkAccess?: "none" | "optional" | "required"; permissions?: string[]; publishedAt?: string;
 };
-type Props = { onBack: () => void; onNotice: (kind: "success" | "error", message: string) => void; onInstalled: () => void; initialPackageFile?: File | null; onPackageConsumed?: () => void; };
+type Props = { onBack: () => void; onNotice: (kind: "success" | "error", message: string) => void; onInstalled: () => void; initialPackageFile?: File | null; autoPublishInitialPackage?: boolean; onPackageConsumed?: () => void; };
 const OWNER = "kallxbussines23";
 const REPOSITORY = "OperasiSystem";
 const BRANCH = "main";
 const CATALOG_URL = `https://raw.githubusercontent.com/${OWNER}/${REPOSITORY}/${BRANCH}/NAPP/catalog.json`;
 const RAW_BASE = `https://raw.githubusercontent.com/${OWNER}/${REPOSITORY}/${BRANCH}/`;
 
-export default function GlobalNappStore({ onBack, onNotice, onInstalled, initialPackageFile, onPackageConsumed }: Props) {
+export default function GlobalNappStore({ onBack, onNotice, onInstalled, initialPackageFile, autoPublishInitialPackage, onPackageConsumed }: Props) {
   const [apps, setApps] = useState<CatalogApp[]>([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -42,6 +42,13 @@ export default function GlobalNappStore({ onBack, onNotice, onInstalled, initial
     setPackageFile(initialPackageFile);
     setShowPublisher(true);
   }, [initialPackageFile]);
+  const autoPublishStarted = useRef<File | null>(null);
+  useEffect(() => {
+    if (!autoPublishInitialPackage || !initialPackageFile || packageFile !== initialPackageFile) return;
+    if (autoPublishStarted.current === initialPackageFile) return;
+    autoPublishStarted.current = initialPackageFile;
+    void publish();
+  }, [autoPublishInitialPackage, initialPackageFile, packageFile]);
 
   const filtered = apps.filter((app) => {
     const term = query.trim().toLowerCase();
