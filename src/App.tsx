@@ -133,7 +133,7 @@ export default function App() {
       ) : showFileManager ? (
         <FileManager onBack={() => setShowFileManager(false)} />
       ) : activeTab === "store" ? (
-        <GlobalNappStore onBack={() => { setActiveTab("installed"); setNotice(null); }} onNotice={(kind, message) => setNotice({ kind, message })} onInstalled={() => void refreshApps()} />
+        <GlobalNappStore onBack={() => { setActiveTab("installed"); setNotice(null); }} onNotice={(kind, message) => { setNotice({ kind, message }); sendSystemNotification("Global Store", message, kind); }} onInstalled={() => void refreshApps()} />
       ) : activeTab === "build" ? (
         <NappBuilder onBack={() => { setActiveTab("installed"); setNotice(null); }} onNotice={(kind, message) => setNotice({ kind, message })} />
       ) : (
