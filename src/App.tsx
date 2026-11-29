@@ -22,7 +22,8 @@ export default function App() {
   const [activeHtml, setActiveHtml] = useState("");
   const [showManager, setShowManager] = useState(false);
   const [activeTab, setActiveTab] = useState<"build" | "store" | "installed">("installed");
-  const [showFileManager, setShowFileManager] = useState(false);\n  const [queuedGlobalPackage, setQueuedGlobalPackage] = useState<File | null>(null);
+  const [showFileManager, setShowFileManager] = useState(false);
+  const [queuedGlobalPackage, setQueuedGlobalPackage] = useState<File | null>(null);
   const [iconUrls, setIconUrls] = useState<Record<string, string>>({});
   const runtimeUrls = useRef<string[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
