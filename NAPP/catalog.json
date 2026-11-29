@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T08:52:35.688Z",
+  "updatedAt": "2026-11-29T09:06:48.295Z",
   "apps": [
     {
       "id": "com.nexos.calculator",
       "name": "NexOS Calculator",
-      "version": "2.2.0",
-      "description": "A polished responsive offline scientific calculator with memory, history, and keyboard support.",
+      "version": "3.0.0",
+      "description": "Offline React scientific calculator with structured keypad, memory and calculation history.",
       "developer": "NexOS",
-      "packagePath": "napp-packages/com.nexos.calculator/2.2.0.napp",
-      "sha256": "75e8a2fdef1c62da335e68e505d442aab847e9bcd73bdbed8279f2a414430b21",
-      "size": 6017,
+      "packagePath": "napp-packages/com.nexos.calculator/3.0.0.napp",
+      "sha256": "0326082cff065eb49c63ea5bb85d7e2b993c7d257d6983161de3ae895fa86257",
+      "size": 40222,
       "offlineSupport": true,
       "networkRequired": false,
       "networkAccess": "none",
       "permissions": [],
-      "publishedAt": "2026-11-29T08:52:35.688Z"
+      "publishedAt": "2026-11-29T09:06:48.294Z"
     }
   ]
 }
