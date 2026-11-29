@@ -81,6 +81,7 @@ export default function GlobalNappStore({ onBack, onNotice, onInstalled, initial
       setPackageFile(null);
       if (fileRef.current) fileRef.current.value = "";
       setShowPublisher(false);
+      onPackageConsumed?.();
       await loadCatalog();
     } catch (error) { onNotice("error", error instanceof Error ? error.message : "Upload gagal."); }
     finally { setPublishing(false); }
