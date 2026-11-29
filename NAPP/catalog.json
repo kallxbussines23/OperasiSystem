@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T07:45:00.259Z",
+  "updatedAt": "2026-11-29T07:48:05.747Z",
   "apps": [
     {
       "id": "com.nexos.calculator",
@@ -15,7 +15,7 @@
       "networkRequired": false,
       "networkAccess": "none",
       "permissions": [],
-      "publishedAt": "2026-11-29T07:45:00.259Z"
+      "publishedAt": "2026-11-29T07:48:05.747Z"
     }
   ]
 }
